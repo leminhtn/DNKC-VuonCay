@@ -1,0 +1,2420 @@
+// app.js - Logic điều khiển giao diện, tính toán và xử lý dữ liệu cho Web App ĐNKC
+
+// Dữ liệu mẫu khởi tạo trắng (không điền sẵn số liệu mẫu)
+const DEFAULT_TAPPING_ROWS = [
+  { to: 1, phien: 'A', nhipDo: 'D3', keHoach: '', hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 2, phien: 'A', nhipDo: 'D3', keHoach: '', hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 3, phien: 'A', nhipDo: 'D3', keHoach: '', hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 4, phien: 'A', nhipDo: 'D3', keHoach: '', hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 5, phien: 'A', nhipDo: 'D3', keHoach: '', hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 6, phien: 'A', nhipDo: 'D3', keHoach: '', hienCo: '', caoNgay: '', choang: '', ghiChu: '' }
+];
+
+// Dữ liệu mặc định riêng cho Đội 01
+const DEFAULT_TAPPING_ROWS_DOI_01 = [
+  { to: 1, phien: 'A', nhipDo: 'D4', keHoach: 38, hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 2, phien: 'A', nhipDo: 'D4', keHoach: 37, hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 3, phien: 'A', nhipDo: 'D4', keHoach: 38, hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 4, phien: 'A', nhipDo: 'D4', keHoach: 37, hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 5, phien: 'A', nhipDo: 'D4', keHoach: 37, hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 6, phien: 'A', nhipDo: 'D4', keHoach: 37, hienCo: '', caoNgay: '', choang: '', ghiChu: '' }
+];
+
+// Dữ liệu mặc định riêng cho Đội 02
+const DEFAULT_TAPPING_ROWS_DOI_02 = [
+  { to: 1, phien: 'A', nhipDo: 'D4', keHoach: 41, hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 2, phien: 'A', nhipDo: 'D4', keHoach: 41, hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 3, phien: 'A', nhipDo: 'D4', keHoach: 41, hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 4, phien: 'A', nhipDo: 'D4', keHoach: 41, hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 5, phien: 'A', nhipDo: 'D4', keHoach: 41, hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 6, phien: 'A', nhipDo: 'D4', keHoach: 32, hienCo: '', caoNgay: '', choang: '', ghiChu: '' }
+];
+
+// Dữ liệu mặc định riêng cho Đội 03
+const DEFAULT_TAPPING_ROWS_DOI_03 = [
+  { to: 1, phien: 'A', nhipDo: 'D4', keHoach: 44, hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 2, phien: 'A', nhipDo: 'D4', keHoach: 44, hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 3, phien: 'A', nhipDo: 'D4', keHoach: 44, hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 4, phien: 'A', nhipDo: 'D4', keHoach: 44, hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 5, phien: 'A', nhipDo: 'D4', keHoach: 44, hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 6, phien: 'A', nhipDo: 'D4', keHoach: 45, hienCo: '', caoNgay: '', choang: '', ghiChu: '' }
+];
+
+const DEFAULT_OTHER_TASKS = [];
+
+// Cấu hình tài khoản các đội và mật khẩu mặc định (123456)
+const DEFAULT_TEAM_ACCOUNTS = [
+  { team: 'Đội 01', leader: 'Đội trưởng Đội 01', pin: '123456' },
+  { team: 'Đội 02', leader: 'Đội trưởng Đội 02', pin: '123456' },
+  { team: 'Đội 03', leader: 'Đội trưởng Đội 03', pin: '123456' }
+];
+
+// Danh sách công tác gợi ý nhanh mặc định
+const DEFAULT_QUICK_TASKS = [
+  'Phát chồi cỏ',
+  'Thiết kế',
+  'Chở đất làm đường',
+  'Phun cỏ bọc biên',
+  'Bón phân cao su',
+  'Kiểm tra kỹ thuật cạo'
+];
+
+class AppController {
+  constructor() {
+    // Dọn dẹp 1 lần toàn bộ dữ liệu mẫu/thử nghiệm và cache cũ trên thiết bị
+    if (!localStorage.getItem('dnkc_reset_sample_v28')) {
+      localStorage.removeItem('dnkc_local_reports');
+      localStorage.removeItem('dnkc_offline_sync_queue');
+      localStorage.removeItem('dnkc_audit_logs');
+      localStorage.removeItem('dnkc_saved_user');
+      localStorage.removeItem('dnkc_quick_tasks');
+      localStorage.removeItem('dnkc_team_accounts');
+      if ('caches' in window) {
+        caches.keys().then(keys => Promise.all(keys.map(k => caches.delete(k)))).catch(() => {});
+      }
+      localStorage.setItem('dnkc_reset_sample_v28', '1');
+    }
+
+    this.currentUser = null;
+    this.currentDate = this.getTodayDateString();
+    this.isViewingHistory = false;
+    this.tappingRows = JSON.parse(JSON.stringify(DEFAULT_TAPPING_ROWS));
+    this.otherTasks = JSON.parse(JSON.stringify(DEFAULT_OTHER_TASKS));
+    this.currentReportId = null;
+    this.lastBackPress = 0;
+
+    // Quản trị Admin State
+    this.teamAccounts = this.loadTeamAccounts();
+    this.adminPassword = localStorage.getItem('dnkc_admin_password') || 'admin123';
+    this.auditLogs = this.loadAuditLogs();
+    this.quickTasks = this.loadQuickTasks();
+    this.currentAdminTab = 'dashboard';
+
+    this.initElements();
+    this.renderQuickTasks();
+    this.bindEvents();
+    this.initBackNavigation();
+    this.checkSavedSession();
+    this.setupSyncManagerListeners();
+    this.initCloudConfigListeners();
+  }
+
+  getDefaultTappingRows(teamId) {
+    let template = DEFAULT_TAPPING_ROWS;
+    if (teamId === 'Đội 01') template = DEFAULT_TAPPING_ROWS_DOI_01;
+    else if (teamId === 'Đội 02') template = DEFAULT_TAPPING_ROWS_DOI_02;
+    else if (teamId === 'Đội 03') template = DEFAULT_TAPPING_ROWS_DOI_03;
+    return JSON.parse(JSON.stringify(template));
+  }
+
+  getTodayDateString() {
+    const today = new Date();
+    const yyyy = today.getFullYear();
+    const mm = String(today.getMonth() + 1).padStart(2, '0');
+    const dd = String(today.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
+  formatDateVN(dateStr) {
+    if (!dateStr) return '';
+    const parts = dateStr.split('-');
+    if (parts.length === 3) {
+      return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+    return dateStr;
+  }
+
+  // Định dạng thời gian chi tiết: HH:mm:ss ngày DD/MM/YYYY
+  formatDateTimeVN(isoString) {
+    if (!isoString) return '';
+    try {
+      const d = new Date(isoString);
+      if (isNaN(d.getTime())) return '';
+      const hours = String(d.getHours()).padStart(2, '0');
+      const minutes = String(d.getMinutes()).padStart(2, '0');
+      const seconds = String(d.getSeconds()).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      const year = d.getFullYear();
+      return `${hours}:${minutes}:${seconds} ngày ${day}/${month}/${year}`;
+    } catch (e) {
+      return '';
+    }
+  }
+
+  initElements() {
+    // Screens
+    this.screenLogin = document.getElementById('screen-login');
+    this.screenApp = document.getElementById('screen-app');
+
+    // Banner cảnh báo xem lại lịch sử
+    this.bannerViewingHistory = document.getElementById('banner-viewing-history');
+    this.historyViewingDate = document.getElementById('history-viewing-date');
+    this.btnReturnToday = document.getElementById('btn-return-today');
+
+    // Login Form
+    this.formLogin = document.getElementById('form-login');
+    this.loginTeam = document.getElementById('login-team');
+    this.loginFullName = document.getElementById('login-fullname');
+    this.loginPassword = document.getElementById('login-password');
+    this.loginRemember = document.getElementById('login-remember');
+
+    // App Header & Meta
+    this.btnBackToLogin = document.getElementById('btn-back-to-login');
+    this.btnReturnAdmin = document.getElementById('btn-return-admin');
+    this.currentTeamBadge = document.getElementById('current-team-badge');
+    this.currentUserName = document.getElementById('current-user-name');
+    this.reportDateInput = document.getElementById('report-date');
+    this.btnToday = document.getElementById('btn-today');
+    this.saveStatusIndicator = document.getElementById('save-status-indicator');
+
+    // Action Buttons
+    this.btnSaveReport = document.getElementById('btn-save-report');
+    this.btnExportExcel = document.getElementById('btn-export-excel');
+    this.btnExportImage = document.getElementById('btn-export-image');
+    this.btnMobileSave = document.getElementById('btn-mobile-save');
+    this.btnMobileExcel = document.getElementById('btn-mobile-excel');
+    this.btnMobileImage = document.getElementById('btn-mobile-image');
+    this.btnMobileBack = document.getElementById('btn-mobile-back');
+    this.btnMobileHistory = document.getElementById('btn-mobile-history');
+    this.btnHistory = document.getElementById('btn-history');
+    this.btnLogout = document.getElementById('btn-logout');
+    this.btnManualSync = document.getElementById('btn-manual-sync');
+    this.btnOpenSettings = document.getElementById('btn-open-settings');
+
+    // Modals & Image Preview
+    this.modalHistory = document.getElementById('modal-history');
+    this.modalSettings = document.getElementById('modal-settings');
+    this.modalImagePreview = document.getElementById('modal-image-preview');
+    this.imagePreviewImg = document.getElementById('image-preview-img');
+    this.btnCopyImage = document.getElementById('btn-copy-image');
+    this.btnDownloadPng = document.getElementById('btn-download-png');
+    this.btnDownloadJpg = document.getElementById('btn-download-jpg');
+    this.currentCanvas = null;
+
+    // Capture Zone elements
+    this.excelCaptureZone = document.getElementById('excel-capture-zone');
+    this.capTeamName = document.getElementById('cap-team-name');
+    this.capReportDate = document.getElementById('cap-report-date');
+    this.capTappingTbody = document.getElementById('cap-tapping-tbody');
+    this.capTotalLabel = document.getElementById('cap-total-label');
+    this.capTotalKh = document.getElementById('cap-total-kh');
+    this.capTotalHc = document.getElementById('cap-total-hc');
+    this.capTotalCn = document.getElementById('cap-total-cn');
+    this.capTotalVang = document.getElementById('cap-total-vang');
+    this.capTotalThieu = document.getElementById('cap-total-thieu');
+    this.capTotalChoang = document.getElementById('cap-total-choang');
+    this.capOtherTbody = document.getElementById('cap-other-tbody');
+
+    // Tables Containers
+    this.tappingContainer = document.getElementById('tapping-rows-container');
+    this.btnAddTeamRow = document.getElementById('btn-add-team-row');
+    this.otherTasksContainer = document.getElementById('other-tasks-container');
+    this.btnAddOtherTask = document.getElementById('btn-add-other-task');
+
+    // Totals Elements
+    this.totalKeHoach = document.getElementById('total-ke-hoach');
+    this.totalHienCo = document.getElementById('total-hien-co');
+    this.totalCaoNgay = document.getElementById('total-cao-ngay');
+    this.totalVang = document.getElementById('total-vang');
+    this.totalThieu = document.getElementById('total-thieu');
+    this.totalChoang = document.getElementById('total-choang');
+    this.mobileTotalCao = document.getElementById('mobile-total-cao');
+
+    // Network UI
+    this.networkBar = document.getElementById('network-bar');
+    this.networkDot = document.getElementById('network-dot');
+    this.networkText = document.getElementById('network-text');
+    this.pendingBadge = document.getElementById('pending-sync-badge');
+    this.pendingCount = document.getElementById('pending-count');
+
+    // Modals
+    this.modalHistory = document.getElementById('modal-history');
+    this.modalSettings = document.getElementById('modal-settings');
+    this.historyListContainer = document.getElementById('history-list-container');
+    this.btnSaveConfig = document.getElementById('btn-save-config');
+    this.btnClearConfig = document.getElementById('btn-clear-config');
+
+    // Config Inputs
+    this.cfgApiKey = document.getElementById('cfg-apiKey');
+    this.cfgAuthDomain = document.getElementById('cfg-authDomain');
+    this.cfgProjectId = document.getElementById('cfg-projectId');
+    this.cfgStorageBucket = document.getElementById('cfg-storageBucket');
+    this.cfgAppId = document.getElementById('cfg-appId');
+
+    // Admin Screen & Controls
+    this.screenAdmin = document.getElementById('screen-admin');
+    this.btnAdminBack = document.getElementById('btn-admin-back');
+    this.btnAdminSwitchClient = document.getElementById('btn-admin-switch-client');
+    this.btnAdminLogout = document.getElementById('btn-admin-logout');
+    this.btnToggleAdminLogin = document.getElementById('btn-toggle-admin-login');
+    this.adminTabBtns = document.querySelectorAll('.admin-tab-btn');
+    this.adminTabPanes = document.querySelectorAll('.admin-tab-pane');
+    this.adminDashDateInput = document.getElementById('admin-dash-date');
+    this.btnAdminDashToday = document.getElementById('btn-admin-dash-today');
+    this.btnAdminDashRefresh = document.getElementById('btn-admin-dash-refresh');
+    this.adminTeamsCards = document.getElementById('admin-teams-cards');
+    this.adminAccountsTbody = document.getElementById('admin-accounts-tbody');
+    this.btnSaveAllAccounts = document.getElementById('btn-save-all-accounts');
+    this.formChangeAdminPwd = document.getElementById('form-change-admin-pwd');
+    this.adminFilterLogTeam = document.getElementById('admin-filter-log-team');
+    this.adminLogsTbody = document.getElementById('admin-logs-tbody');
+    this.btnClearAdminLogs = document.getElementById('btn-clear-admin-logs');
+    this.formAddQuickTask = document.getElementById('form-add-quick-task');
+    this.inputNewQuickTask = document.getElementById('input-new-quick-task');
+    this.adminQuickTasksList = document.getElementById('admin-quick-tasks-list');
+    this.btnResetDefaultQuicktasks = document.getElementById('btn-reset-default-quicktasks');
+    this.formAdminExportExcel = document.getElementById('form-admin-export-excel');
+    this.modalAdminViewReport = document.getElementById('modal-admin-view-report');
+    this.adminModalReportTitle = document.getElementById('admin-modal-report-title');
+    this.adminModalReportContent = document.getElementById('admin-modal-report-content');
+    this.btnCloseAdminReportModal = document.getElementById('btn-close-admin-report-modal');
+    this.btnCloseAdminReportModal2 = document.getElementById('btn-close-admin-report-modal-2');
+  }
+
+  bindEvents() {
+    // Ẩn/Hiện mật khẩu (duy nhất 1 listener)
+    const btnTogglePwd = document.getElementById('btn-toggle-password');
+    const iconTogglePwd = document.getElementById('icon-toggle-password');
+    if (btnTogglePwd && iconTogglePwd && this.loginPassword) {
+      btnTogglePwd.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const isPassword = this.loginPassword.getAttribute('type') === 'password';
+        if (isPassword) {
+          this.loginPassword.setAttribute('type', 'text');
+          iconTogglePwd.className = 'fa-solid fa-eye text-emerald-600 text-base pointer-events-none';
+          btnTogglePwd.title = 'Ẩn mật khẩu';
+        } else {
+          this.loginPassword.setAttribute('type', 'password');
+          iconTogglePwd.className = 'fa-solid fa-eye-slash text-slate-400 text-base pointer-events-none';
+          btnTogglePwd.title = 'Hiện mật khẩu';
+        }
+      });
+    }
+
+    // Chuyển nhanh sang chế độ đăng nhập Admin từ nút dưới form
+    if (this.btnToggleAdminLogin) {
+      this.btnToggleAdminLogin.addEventListener('click', () => {
+        if (this.loginTeam) this.loginTeam.value = 'ADMIN';
+        if (this.loginFullName) this.loginFullName.value = 'Admin';
+        if (this.loginPassword) {
+          this.loginPassword.value = '';
+          this.loginPassword.focus();
+        }
+        this.showToast('Đã chọn đăng nhập Admin. Vui lòng nhập mật khẩu.', 'info');
+      });
+    }
+
+    // Đồng bộ tự động Họ tên người lập theo Đội sản xuất khi thay đổi lựa chọn
+    if (this.loginTeam && this.loginFullName) {
+      this.loginTeam.addEventListener('change', () => {
+        const teamVal = this.loginTeam.value;
+        if (teamVal === 'ADMIN') {
+          this.loginFullName.value = 'Admin';
+        } else {
+          const acc = this.teamAccounts.find(a => a.team === teamVal);
+          this.loginFullName.value = acc ? acc.leader : `Đội trưởng ${teamVal}`;
+        }
+      });
+    }
+
+    // Gắn sự kiện các chức năng Admin
+    this.bindAdminEvents();
+
+    // Đăng nhập
+    this.formLogin.addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.handleLogin();
+    });
+
+    // Đăng xuất
+    this.btnLogout.addEventListener('click', () => {
+      this.handleLogout();
+    });
+
+    // Thay đổi ngày báo cáo
+    this.reportDateInput.value = this.currentDate;
+    this.reportDateInput.addEventListener('change', (e) => {
+      this.currentDate = e.target.value;
+      this.loadReportForCurrentDate();
+    });
+
+    this.btnToday.addEventListener('click', () => {
+      this.returnToToday();
+    });
+
+    if (this.btnReturnToday) {
+      this.btnReturnToday.addEventListener('click', () => {
+        this.returnToToday();
+      });
+    }
+
+    // Thêm hàng Tổ
+    this.btnAddTeamRow.addEventListener('click', () => {
+      const nextTo = this.tappingRows.length + 1;
+      this.tappingRows.push({
+        to: nextTo,
+        phien: 'A',
+        nhipDo: 'D3',
+        keHoach: '',
+        hienCo: '',
+        caoNgay: '',
+        choang: '',
+        ghiChu: ''
+      });
+      this.renderTappingRows();
+    });
+
+    // Thêm hàng Công tác khác
+    this.btnAddOtherTask.addEventListener('click', () => {
+      this.otherTasks.push({
+        noiDung: '',
+        diaDiem: '',
+        lucLuong: ''
+      });
+      this.renderOtherTasks();
+    });
+
+    // Các nút chọn nhanh công việc
+    document.querySelectorAll('.quick-task-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const taskName = btn.getAttribute('data-task');
+        this.otherTasks.push({
+          noiDung: taskName,
+          diaDiem: '',
+          lucLuong: ''
+        });
+        this.renderOtherTasks();
+        this.showToast(`Đã thêm công việc: ${taskName}`, 'info');
+      });
+    });
+
+    // Lưu Báo Cáo
+    this.btnSaveReport.addEventListener('click', () => this.saveCurrentReport());
+    this.btnMobileSave.addEventListener('click', () => this.saveCurrentReport());
+
+    // Xuất Excel
+    this.btnExportExcel.addEventListener('click', () => this.exportToExcel());
+    this.btnMobileExcel.addEventListener('click', () => this.exportToExcel());
+
+    // Xuất Ảnh (Zalo / PNG / JPG)
+    if (this.btnExportImage) this.btnExportImage.addEventListener('click', () => this.openImagePreview());
+    if (this.btnMobileImage) this.btnMobileImage.addEventListener('click', () => this.openImagePreview());
+    if (this.btnDownloadPng) this.btnDownloadPng.addEventListener('click', () => this.downloadImage('png'));
+    if (this.btnDownloadJpg) this.btnDownloadJpg.addEventListener('click', () => this.downloadImage('jpeg'));
+    if (this.btnCopyImage) this.btnCopyImage.addEventListener('click', () => this.copyImageToClipboard());
+    const btnCopyClipboard = document.getElementById('btn-copy-image-clipboard');
+    if (btnCopyClipboard) btnCopyClipboard.addEventListener('click', () => this.copyImageToClipboard());
+
+    // Xem Lịch Sử (hỗ trợ cả nút trên Header máy tính và thanh cố định dưới cùng Mobile)
+    const handleOpenHistory = (e) => {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      this.openHistoryModal();
+    };
+    if (this.btnHistory) this.btnHistory.addEventListener('click', handleOpenHistory);
+    if (this.btnMobileHistory) this.btnMobileHistory.addEventListener('click', handleOpenHistory);
+
+    // Đồng bộ thủ công
+    if (this.btnManualSync) {
+      this.btnManualSync.addEventListener('click', async () => {
+        this.showToast('Đang tiến hành đồng bộ dữ liệu...', 'info');
+        if (window.syncManager) {
+          await window.syncManager.syncPendingData();
+          this.showToast('Đồng bộ hoàn tất!', 'success');
+        }
+      });
+    }
+
+    // Cài đặt Firebase
+    if (this.btnOpenSettings) this.btnOpenSettings.addEventListener('click', () => this.openSettingsModal());
+    if (this.btnSaveConfig) this.btnSaveConfig.addEventListener('click', () => this.saveFirebaseConfig());
+    if (this.btnClearConfig) this.btnClearConfig.addEventListener('click', () => this.clearFirebaseConfig());
+
+    // Đóng Modal (các nút .modal-close) và đồng bộ lại history stack
+    document.querySelectorAll('.modal-close').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (this.modalHistory) this.modalHistory.classList.add('hidden');
+        if (this.modalSettings) this.modalSettings.classList.add('hidden');
+        if (this.modalImagePreview) this.modalImagePreview.classList.add('hidden');
+        try {
+          if (history.state && history.state.modal) {
+            this._ignoreNextPopstate = true;
+            history.back();
+          }
+        } catch (err) {}
+      });
+    });
+  }
+
+  // Quản lý phiên đăng nhập: Mặc định luôn luôn dừng ở màn hình đăng nhập khi mở hoặc làm mới app
+  checkSavedSession() {
+    try {
+      const savedUser = localStorage.getItem('dnkc_saved_user');
+      if (savedUser) {
+        const u = JSON.parse(savedUser);
+        // Điền sẵn thông tin Đội và Họ tên của lần đăng nhập trước để không phải nhập lại
+        if (u.team && this.loginTeam) this.loginTeam.value = u.team;
+        if (u.fullName && this.loginFullName) this.loginFullName.value = u.fullName;
+      }
+    } catch (e) {
+      console.warn('Lỗi đọc session đăng nhập', e);
+    }
+    // Dọn sạch báo cáo mẫu thử nghiệm cũ nếu còn lưu trong máy
+    try {
+      const saved = localStorage.getItem('dnkc_local_reports');
+      if (saved) {
+        const list = JSON.parse(saved);
+        const filtered = list.filter(r => !r.id || (!r.id.startsWith('REP_179566') && !r.id.startsWith('REP_179567')));
+        localStorage.setItem('dnkc_local_reports', JSON.stringify(filtered));
+      }
+    } catch (e) {}
+
+    // LUÔN LUÔN hiển thị màn hình đăng nhập khi mới mở hoặc làm mới trang
+    this.currentUser = null;
+    this.showLoginScreen();
+  }
+
+  handleLogin() {
+    const team = this.loginTeam.value;
+    const fullName = this.loginFullName.value.trim();
+    const password = this.loginPassword ? this.loginPassword.value.trim() : '';
+
+    if (!fullName) {
+      this.showToast('Vui lòng nhập họ tên người lập báo cáo', 'error');
+      return;
+    }
+
+    // Đăng nhập Admin
+    if (team === 'ADMIN') {
+      const validAdminPwd = this.adminPassword || 'admin123';
+      if (password !== validAdminPwd) {
+        this.showToast('Mật khẩu Admin không chính xác!', 'error');
+        return;
+      }
+
+      this.currentUser = {
+        team: 'ADMIN',
+        fullName: fullName || 'Admin',
+        role: 'admin',
+        loginAt: new Date().toISOString()
+      };
+
+      if (this.loginRemember.checked) {
+        localStorage.setItem('dnkc_saved_user', JSON.stringify(this.currentUser));
+      }
+
+      this.addAuditLog('ADMIN', this.currentUser.fullName, 'Đăng nhập vào Trang Quản Trị Admin');
+      this.showToast('Chào mừng Quản trị viên vào hệ thống!', 'success');
+      this.showAdminScreen();
+      return;
+    }
+
+    // Đăng nhập Đội sản xuất: Kiểm tra mật khẩu ca trực nếu có cài đặt
+    const teamAcc = this.teamAccounts.find(a => a.team === team) || { pin: '123456' };
+    if (password && password !== teamAcc.pin && password !== '123456' && password !== this.adminPassword) {
+      this.showToast(`Mật mã ca trực của ${team} không chính xác (Mặc định: 123456 hoặc liên hệ Admin)`, 'error');
+      return;
+    }
+
+    this.currentUser = {
+      team,
+      fullName,
+      loginAt: new Date().toISOString()
+    };
+
+    if (this.loginRemember.checked) {
+      localStorage.setItem('dnkc_saved_user', JSON.stringify(this.currentUser));
+    }
+
+    this.addAuditLog(team, fullName, 'Đăng nhập vào hệ thống');
+    this.showToast(`Chào mừng ${fullName} - ${team}`, 'success');
+    this.showAppScreen();
+  }
+
+  handleLogout() {
+    if (confirm('Bạn có chắc chắn muốn đăng xuất không?')) {
+      localStorage.removeItem('dnkc_saved_user');
+      this.currentUser = null;
+      this.showLoginScreen();
+      this.showToast('Đã đăng xuất thành công', 'info');
+    }
+  }
+
+  // Xử lý nút Trở Về thông minh cho toàn bộ ứng dụng trên máy tính và điện thoại
+  handleGoBack() {
+    // 1. Nếu đang mở modal chi tiết báo cáo của Admin: Đóng modal
+    if (this.modalAdminViewReport && !this.modalAdminViewReport.classList.contains('hidden')) {
+      this.closeAdminViewReportModal();
+      return;
+    }
+
+    // 2. Nếu đang mở bất kỳ modal nào (Lịch sử, Cài đặt, Xem trước ảnh): Đóng modal
+    if (this.modalHistory && !this.modalHistory.classList.contains('hidden')) {
+      this.modalHistory.classList.add('hidden');
+      return;
+    }
+    if (this.modalSettings && !this.modalSettings.classList.contains('hidden')) {
+      this.modalSettings.classList.add('hidden');
+      return;
+    }
+    if (this.modalImagePreview && !this.modalImagePreview.classList.contains('hidden')) {
+      this.modalImagePreview.classList.add('hidden');
+      return;
+    }
+
+    // 3. Nếu đang ở chế độ xem lại lịch sử cũ: Bấm Back trở về báo cáo ngày hôm nay
+    if (this.isViewingHistory) {
+      this.returnToToday();
+      return;
+    }
+
+    // 4. Nếu đang ở màn hình Nhập Liệu và tài khoản là Admin (đang xem thử biểu mẫu): Quay lại Trang Admin
+    if (this.currentUser && this.currentUser.role === 'admin' && this.screenApp && !this.screenApp.classList.contains('hidden')) {
+      this.showAdminScreen();
+      this.showToast('Đã quay về Trang Quản Trị Admin', 'info');
+      return;
+    }
+
+    // 5. Nếu đang ở màn hình Quản Trị Admin: Quay lại Màn hình Đăng Nhập
+    if (this.screenAdmin && !this.screenAdmin.classList.contains('hidden')) {
+      this.showLoginScreen();
+      this.showToast('Đã quay về màn hình đăng nhập', 'info');
+      return;
+    }
+
+    // 6. Nếu đang ở màn hình Nhập báo cáo (screenApp) của Đội: Thoát về màn hình Đăng Nhập
+    if (this.screenApp && !this.screenApp.classList.contains('hidden')) {
+      this.showLoginScreen();
+      this.showToast('Đã quay về màn hình đăng nhập', 'info');
+      return;
+    }
+  }
+
+  // Khởi tạo điều hướng phím Back phần cứng Android và nút Back trên màn hình
+  initBackNavigation() {
+    try {
+      history.replaceState({ screen: 'login' }, '');
+    } catch (e) {}
+
+    // Lắng nghe sự kiện phím Back (popstate) của điện thoại & trình duyệt
+    window.addEventListener('popstate', (e) => {
+      if (this._ignoreNextPopstate) {
+        this._ignoreNextPopstate = false;
+        return;
+      }
+
+      // 1. Nếu đang ở các màn hình con/modal: xử lý quay lại qua handleGoBack
+      const hasActiveModal = (this.modalAdminViewReport && !this.modalAdminViewReport.classList.contains('hidden')) ||
+                            (this.modalHistory && !this.modalHistory.classList.contains('hidden')) ||
+                            (this.modalSettings && !this.modalSettings.classList.contains('hidden')) ||
+                            (this.modalImagePreview && !this.modalImagePreview.classList.contains('hidden'));
+      const isInSubScreen = this.isViewingHistory ||
+                           (this.screenAdmin && !this.screenAdmin.classList.contains('hidden')) ||
+                           (this.screenApp && !this.screenApp.classList.contains('hidden'));
+
+      if (hasActiveModal || isInSubScreen) {
+        this.handleGoBack();
+        return;
+      }
+
+      // 2. Nếu đang ở màn hình Đăng nhập (screenLogin): Bấm 2 lần trong 2 giây là thoát app
+      if (!this.screenLogin.classList.contains('hidden')) {
+        const now = Date.now();
+        if (now - this.lastBackPress < 2000) {
+          // Thoát ứng dụng
+          this.showToast('Đang thoát ứng dụng...', 'info');
+          try {
+            window.close();
+          } catch (err) {}
+          setTimeout(() => {
+            history.back();
+          }, 300);
+        } else {
+          // Lần bấm thứ 1: Cảnh báo và giữ ở màn hình login
+          this.lastBackPress = now;
+          this.showToast('Bấm Back lần nữa để thoát ứng dụng', 'warning');
+          history.pushState({ screen: 'login' }, '');
+        }
+      }
+    });
+  }
+
+  // Thoát chế độ xem lại lịch sử và trở về báo cáo ngày hôm nay
+  returnToToday() {
+    this.isViewingHistory = false;
+    if (this.bannerViewingHistory) this.bannerViewingHistory.classList.add('hidden');
+    this.currentDate = this.getTodayDateString();
+    this.reportDateInput.value = this.currentDate;
+    this.currentReportId = null;
+    this.loadReportForCurrentDate();
+    this.showToast(`Đã trở về báo cáo ngày hôm nay (${this.formatDateVN(this.currentDate)})`, 'info');
+  }
+
+  showLoginScreen() {
+    this.screenLogin.classList.remove('hidden');
+    this.screenApp.classList.add('hidden');
+    if (this.screenAdmin) this.screenAdmin.classList.add('hidden');
+    this.isViewingHistory = false;
+    if (this.bannerViewingHistory) this.bannerViewingHistory.classList.add('hidden');
+    this.currentDate = this.getTodayDateString();
+    this.currentReportId = null;
+    try {
+      history.pushState({ screen: 'login' }, '');
+    } catch (e) {}
+  }
+
+  showAppScreen() {
+    this.screenLogin.classList.add('hidden');
+    this.screenApp.classList.remove('hidden');
+    if (this.screenAdmin) this.screenAdmin.classList.add('hidden');
+
+    this.isViewingHistory = false;
+    if (this.bannerViewingHistory) this.bannerViewingHistory.classList.add('hidden');
+    this.currentDate = this.getTodayDateString();
+    this.reportDateInput.value = this.currentDate;
+
+    if (this.currentUser) {
+      this.currentTeamBadge.textContent = this.currentUser.team.toUpperCase();
+      this.currentUserName.textContent = this.currentUser.fullName;
+    }
+
+    // Nếu là Admin đang xem thử biểu mẫu thì hiện nút "Về Admin"
+    if (this.btnReturnAdmin) {
+      if (this.currentUser && this.currentUser.role === 'admin') {
+        this.btnReturnAdmin.classList.remove('hidden');
+      } else {
+        this.btnReturnAdmin.classList.add('hidden');
+      }
+    }
+
+    try {
+      history.pushState({ screen: 'app' }, '');
+    } catch (e) {}
+
+    this.renderQuickTasks();
+    this.loadReportForCurrentDate();
+  }
+
+  // Khởi tạo biểu mẫu theo dữ liệu mặc định ban đầu của từng đội khi mở/làm mới app
+  async loadReportForCurrentDate() {
+    const teamId = this.currentUser ? this.currentUser.team : 'Đội 02';
+    this.currentReportId = null;
+    this.tappingRows = this.getDefaultTappingRows(teamId);
+    this.otherTasks = JSON.parse(JSON.stringify(DEFAULT_OTHER_TASKS));
+    if (this.saveStatusIndicator) {
+      this.saveStatusIndicator.innerHTML = `<i class="fa-regular fa-clock text-amber-500"></i> Bản nháp mới ngày ${this.formatDateVN(this.currentDate)}`;
+    }
+
+    this.renderTappingRows();
+    this.renderOtherTasks();
+  }
+
+  // Render bảng Tổ cạo mủ
+  renderTappingRows() {
+    this.tappingContainer.innerHTML = '';
+
+    this.tappingRows.forEach((row, index) => {
+      const keHoach = row.keHoach !== undefined && row.keHoach !== null && row.keHoach !== '' ? row.keHoach : '';
+      const hienCo = row.hienCo !== undefined && row.hienCo !== null && row.hienCo !== '' ? row.hienCo : '';
+      const caoNgay = row.caoNgay !== undefined && row.caoNgay !== null && row.caoNgay !== '' ? row.caoNgay : '';
+      const choang = row.choang !== undefined && row.choang !== null && row.choang !== '' ? row.choang : '';
+
+      const numKeHoach = parseInt(keHoach, 10) || 0;
+      const numHienCo = parseInt(hienCo, 10) || 0;
+      const numCaoNgay = parseInt(caoNgay, 10) || 0;
+      const numChoang = parseInt(choang, 10) || 0;
+
+      // Công thức Excel:
+      // Vắng = Cạo/ngày - Hiện có (cột F - cột E)
+      const vang = numCaoNgay - numHienCo;
+      // Thiếu = Hiện có - Kế hoạch (cột E - cột D)
+      const thieu = numHienCo - numKeHoach;
+
+      const tr = document.createElement('tr');
+      tr.className = 'border-b border-slate-200 hover:bg-slate-50 transition text-center';
+
+      tr.innerHTML = `
+        <td class="p-2 border-r border-slate-200 font-bold text-slate-800">
+          <input type="text" value="${row.to}" data-field="to" data-idx="${index}" 
+            class="w-12 text-center font-bold bg-transparent border-b border-transparent hover:border-slate-300 focus:border-emerald-500 outline-none">
+        </td>
+        <td class="p-2 border-r border-slate-200">
+          <select data-field="phien" data-idx="${index}" class="bg-slate-50 border border-slate-200 rounded px-1.5 py-1 text-xs font-semibold focus:ring-1 focus:ring-emerald-500 outline-none">
+            ${['A', 'B', 'C', 'D'].map(p => `<option value="${p}" ${p === (row.phien || 'A') ? 'selected' : ''}>${p}</option>`).join('')}
+          </select>
+        </td>
+        <td class="p-2 border-r border-slate-200">
+          <select data-field="nhipDo" data-idx="${index}" class="bg-slate-50 border border-slate-200 rounded px-1.5 py-1 text-xs font-semibold focus:ring-1 focus:ring-emerald-500 outline-none">
+            ${['D3', 'D4', 'D5', 'D6'].map(nd => `<option value="${nd}" ${nd === (row.nhipDo || 'D3') ? 'selected' : ''}>${nd}</option>`).join('')}
+          </select>
+        </td>
+        <td class="p-1 border-r border-slate-200">
+          <input type="number" min="0" value="${keHoach}" placeholder="0" data-field="keHoach" data-idx="${index}" 
+            class="w-16 text-center font-semibold bg-white border border-slate-200 rounded p-1 text-xs focus:ring-1 focus:ring-emerald-500 outline-none">
+        </td>
+        <td class="p-1 border-r border-slate-200">
+          <input type="number" min="0" value="${hienCo}" placeholder="0" data-field="hienCo" data-idx="${index}" 
+            class="w-16 text-center font-semibold bg-white border border-slate-200 rounded p-1 text-xs focus:ring-1 focus:ring-emerald-500 outline-none">
+        </td>
+        <td class="p-1 border-r border-slate-200">
+          <input type="number" min="0" value="${caoNgay}" placeholder="0" data-field="caoNgay" data-idx="${index}" 
+            class="w-16 text-center font-semibold bg-white border border-slate-200 rounded p-1 text-xs focus:ring-1 focus:ring-emerald-500 outline-none">
+        </td>
+        <td class="p-2 border-r border-slate-200 font-bold ${vang < 0 ? 'text-rose-600 bg-rose-50/50' : 'text-slate-600'}">
+          ${vang}
+        </td>
+        <td class="p-2 border-r border-slate-200 font-bold ${thieu < 0 ? 'text-amber-600 bg-amber-50/50' : 'text-slate-600'}">
+          ${thieu}
+        </td>
+        <td class="p-1 border-r border-slate-200">
+          <input type="number" min="0" value="${choang}" placeholder="0" data-field="choang" data-idx="${index}" 
+            class="w-16 text-center font-semibold bg-white border border-slate-200 rounded p-1 text-xs focus:ring-1 focus:ring-emerald-500 outline-none">
+        </td>
+        <td class="p-1 border-r border-slate-200 text-left">
+          <input type="text" value="${row.ghiChu || ''}" data-field="ghiChu" data-idx="${index}" placeholder="pc 45, 46,..." 
+            class="w-full text-xs bg-transparent border-b border-transparent hover:border-slate-300 focus:border-emerald-500 px-1 py-1 outline-none">
+        </td>
+        <td class="p-2 text-center">
+          <button type="button" data-idx="${index}" class="btn-del-row text-slate-300 hover:text-red-500 transition px-1">
+            <i class="fa-solid fa-trash-can"></i>
+          </button>
+        </td>
+      `;
+
+      this.tappingContainer.appendChild(tr);
+    });
+
+    this.bindTappingInputsEvents();
+    this.calculateTotals();
+  }
+
+  bindTappingInputsEvents() {
+    this.tappingContainer.querySelectorAll('input, select').forEach(input => {
+      input.addEventListener('input', (e) => {
+        const field = e.target.getAttribute('data-field');
+        const idx = parseInt(e.target.getAttribute('data-idx'), 10);
+        let val = e.target.value;
+        if (['keHoach', 'hienCo', 'caoNgay', 'choang'].includes(field)) {
+          val = parseInt(val, 10) || 0;
+        }
+        this.tappingRows[idx][field] = val;
+        
+        // Cập nhật lại kết quả Vắng, Thiếu trên dòng đó mà không làm mất focus
+        if (['keHoach', 'hienCo', 'caoNgay'].includes(field)) {
+          const rowEl = e.target.closest('tr');
+          const rowData = this.tappingRows[idx];
+          const kh = parseInt(rowData.keHoach, 10) || 0;
+          const hc = parseInt(rowData.hienCo, 10) || 0;
+          const cn = parseInt(rowData.caoNgay, 10) || 0;
+          
+          const vangCell = rowEl.cells[6];
+          const thieuCell = rowEl.cells[7];
+          
+          const vangVal = cn - hc;
+          const thieuVal = hc - kh;
+          
+          vangCell.textContent = vangVal;
+          vangCell.className = `p-2 border-r border-slate-200 font-bold ${vangVal < 0 ? 'text-rose-600 bg-rose-50/50' : 'text-slate-600'}`;
+          
+          thieuCell.textContent = thieuVal;
+          thieuCell.className = `p-2 border-r border-slate-200 font-bold ${thieuVal < 0 ? 'text-amber-600 bg-amber-50/50' : 'text-slate-600'}`;
+        }
+
+        this.calculateTotals();
+      });
+    });
+
+    this.tappingContainer.querySelectorAll('.btn-del-row').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const idx = parseInt(btn.getAttribute('data-idx'), 10);
+        if (this.tappingRows.length <= 1) {
+          this.showToast('Cần giữ lại ít nhất 1 tổ', 'warning');
+          return;
+        }
+        this.tappingRows.splice(idx, 1);
+        this.renderTappingRows();
+      });
+    });
+  }
+
+  // Tính dòng Cộng Đội
+  calculateTotals() {
+    let sumKeHoach = 0;
+    let sumHienCo = 0;
+    let sumCaoNgay = 0;
+    let sumVang = 0;
+    let sumThieu = 0;
+    let sumChoang = 0;
+
+    this.tappingRows.forEach(row => {
+      const kh = parseInt(row.keHoach, 10) || 0;
+      const hc = parseInt(row.hienCo, 10) || 0;
+      const cn = parseInt(row.caoNgay, 10) || 0;
+      const ch = parseInt(row.choang, 10) || 0;
+
+      sumKeHoach += kh;
+      sumHienCo += hc;
+      sumCaoNgay += cn;
+      sumVang += (cn - hc);
+      sumThieu += (hc - kh);
+      sumChoang += ch;
+    });
+
+    this.totalKeHoach.textContent = sumKeHoach;
+    this.totalHienCo.textContent = sumHienCo;
+    this.totalCaoNgay.textContent = sumCaoNgay;
+    this.totalVang.textContent = sumVang;
+    this.totalThieu.textContent = sumThieu;
+    this.totalChoang.textContent = sumChoang;
+
+    if (this.mobileTotalCao) {
+      this.mobileTotalCao.textContent = `${sumCaoNgay}/${sumHienCo} người`;
+    }
+  }
+
+  // Render bảng Công tác khác
+  renderOtherTasks() {
+    this.otherTasksContainer.innerHTML = '';
+
+    if (this.otherTasks.length === 0) {
+      this.otherTasksContainer.innerHTML = `
+        <tr>
+          <td colspan="5" class="p-4 text-center text-slate-400 italic">
+            Chưa có ghi nhận công tác khác. Bấm "+ Thêm Công Việc" hoặc chọn từ Gợi ý nhanh ở trên.
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    this.otherTasks.forEach((task, index) => {
+      const tr = document.createElement('tr');
+      tr.className = 'border-b border-slate-200 hover:bg-slate-50 transition text-center';
+
+      tr.innerHTML = `
+        <td class="p-2 border-r border-slate-200 font-semibold text-slate-600">${index + 1}</td>
+        <td class="p-1 border-r border-slate-200 text-left pl-3">
+          <input type="text" value="${task.noiDung || ''}" data-field="noiDung" data-idx="${index}" list="quick-tasks-datalist" placeholder="Ví dụ: Phát chồi cỏ, Thiết kế..." 
+            class="w-full text-xs sm:text-sm font-medium bg-transparent border-b border-transparent hover:border-slate-300 focus:border-amber-500 p-1 outline-none">
+        </td>
+        <td class="p-1 border-r border-slate-200">
+          <input type="text" value="${task.diaDiem || ''}" data-field="diaDiem" data-idx="${index}" placeholder="Lô 400, 401..." 
+            class="w-full text-xs text-center bg-transparent border-b border-transparent hover:border-slate-300 focus:border-amber-500 p-1 outline-none">
+        </td>
+        <td class="p-1 border-r border-slate-200 text-left pl-3">
+          <input type="text" value="${task.lucLuong || ''}" data-field="lucLuong" data-idx="${index}" placeholder="Máy cày, MK201, Nhân công..." 
+            class="w-full text-xs sm:text-sm bg-transparent border-b border-transparent hover:border-slate-300 focus:border-amber-500 p-1 outline-none">
+        </td>
+        <td class="p-2 text-center">
+          <button type="button" data-idx="${index}" class="btn-del-task text-slate-300 hover:text-red-500 transition px-1">
+            <i class="fa-solid fa-trash-can"></i>
+          </button>
+        </td>
+      `;
+
+      this.otherTasksContainer.appendChild(tr);
+    });
+
+    this.bindOtherTasksEvents();
+  }
+
+  bindOtherTasksEvents() {
+    this.otherTasksContainer.querySelectorAll('input').forEach(input => {
+      input.addEventListener('input', (e) => {
+        const field = e.target.getAttribute('data-field');
+        const idx = parseInt(e.target.getAttribute('data-idx'), 10);
+        this.otherTasks[idx][field] = e.target.value;
+      });
+    });
+
+    this.otherTasksContainer.querySelectorAll('.btn-del-task').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.getAttribute('data-idx'), 10);
+        this.otherTasks.splice(idx, 1);
+        this.renderOtherTasks();
+      });
+    });
+  }
+
+  // Tự động xóa sạch dữ liệu trên biểu mẫu để làm mới cho ca tiếp theo
+  resetFormData() {
+    const teamId = this.currentUser ? this.currentUser.team : 'Đội 02';
+    this.currentReportId = null;
+    this.tappingRows = this.getDefaultTappingRows(teamId);
+    this.otherTasks = [];
+    this.renderTappingRows();
+    this.renderOtherTasks();
+  }
+
+  // Lưu Báo Cáo: Tự động đồng bộ lên Firebase ngay tức thì và tự động xóa sạch dữ liệu làm mới form
+  async saveCurrentReport() {
+    const teamId = this.currentUser ? this.currentUser.team : 'Đội 02';
+    const reporter = this.currentUser ? this.currentUser.fullName : 'Đội trưởng';
+
+    const reportData = {
+      id: this.currentReportId || undefined,
+      teamId,
+      reporter,
+      reportDate: this.currentDate,
+      reportDateVN: this.formatDateVN(this.currentDate),
+      company: 'CÔNG TY TNHH PTCS ĐỒNG NAI KRATIE',
+      tappingRows: JSON.parse(JSON.stringify(this.tappingRows)),
+      otherTasks: JSON.parse(JSON.stringify(this.otherTasks)),
+      totals: {
+        keHoach: parseInt(this.totalKeHoach.textContent, 10) || 0,
+        hienCo: parseInt(this.totalHienCo.textContent, 10) || 0,
+        caoNgay: parseInt(this.totalCaoNgay.textContent, 10) || 0,
+        vang: parseInt(this.totalVang.textContent, 10) || 0,
+        thieu: parseInt(this.totalThieu.textContent, 10) || 0,
+        choang: parseInt(this.totalChoang.textContent, 10) || 0
+      }
+    };
+
+    try {
+      this.saveStatusIndicator.innerHTML = `<i class="fa-solid fa-spinner fa-spin text-emerald-500"></i> Đang tự động đồng bộ lên Firebase...`;
+
+      // 1. Lưu vào bộ nhớ máy và kích hoạt đồng bộ
+      await window.syncManager.saveReport(reportData);
+
+      // 2. Tự động đồng bộ trực tiếp lên Firebase Firestore ngay lập tức (không cần bấm nút Đồng bộ)
+      if (window.syncManager && window.syncManager.isOnline) {
+        await window.syncManager.syncPendingData();
+        const syncTimeStr = this.formatDateTimeVN(new Date().toISOString());
+        this.showToast(`✅ Đã lưu và tự động đồng bộ lên Firebase! Đã làm mới dữ liệu để nhập ca tiếp theo.`, 'success');
+        this.saveStatusIndicator.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-600"></i> Đồng bộ vào lúc ${syncTimeStr}`;
+      } else {
+        this.showToast(`Đã lưu an toàn trên máy (Offline). Sẽ tự đồng bộ khi có mạng! Đã làm mới dữ liệu.`, 'info');
+        this.saveStatusIndicator.innerHTML = `<i class="fa-solid fa-floppy-disk text-amber-600"></i> Đã lưu cục bộ (Chờ mạng) - Đã làm mới`;
+      }
+
+      // 3. Tự động xóa sạch dữ liệu trên màn hình để làm mới hoàn toàn
+      this.resetFormData();
+
+    } catch (err) {
+      console.error(err);
+      this.showToast(`Lỗi khi lưu báo cáo: ${err.message}`, 'error');
+      this.saveStatusIndicator.innerHTML = `<i class="fa-solid fa-circle-exclamation text-rose-500"></i> Lỗi lưu`;
+    }
+  }
+
+  // Xuất file Excel đúng định dạng gốc
+  exportToExcel() {
+    try {
+      if (typeof XLSX === 'undefined') {
+        this.showToast('Thư viện Excel đang tải, vui lòng thử lại sau giây lát', 'warning');
+        return;
+      }
+
+      const dateVN = this.formatDateVN(this.currentDate);
+      const teamName = this.currentUser ? this.currentUser.team : 'Đội 02';
+
+      // Tạo cấu trúc hàng mảng 2 chiều theo đúng chuẩn của file mẫu
+      const wsData = [];
+
+      // Dòng 1-4 Header
+      wsData.push(['CÔNG TY TNHH PTCS ĐỒNG NAI KRATIE']);
+      wsData.push([`${teamName.toUpperCase()}`]);
+      wsData.push([]);
+      wsData.push([`BÁO CÁO SẢN XUẤT NGÀY: ${dateVN}`]);
+      wsData.push([]);
+
+      // Dòng 6-7: Tiêu đề bảng cạo mủ
+      wsData.push(['Tổ', 'Phiên\ncạo', 'Nhịp độ cạo', 'Lao động (người)', null, null, null, null, 'Số phần cây nhận cạo choàng', 'Ghi chú']);
+      wsData.push([null, null, null, 'Kế hoạch', 'Hiện có', 'Cạo/ngày', 'Vắng', 'Thiếu', null, null]);
+
+      // Các dòng dữ liệu Tổ
+      const startRowIdx = 8; // tương đương dòng 8 trong Excel
+      this.tappingRows.forEach((r, idx) => {
+        const rowNum = startRowIdx + idx;
+        const kh = parseInt(r.keHoach, 10) || 0;
+        const hc = parseInt(r.hienCo, 10) || 0;
+        const cn = parseInt(r.caoNgay, 10) || 0;
+        const choang = parseInt(r.choang, 10) || 0;
+        const vang = cn - hc;
+        const thieu = hc - kh;
+
+        wsData.push([
+          r.to,
+          r.phien,
+          r.nhipDo,
+          kh,
+          hc,
+          cn,
+          vang,
+          thieu,
+          choang || null,
+          r.ghiChu || null
+        ]);
+      });
+
+      // Dòng Cộng Đội
+      wsData.push([
+        `Cộng ${teamName}`,
+        null,
+        null,
+        parseInt(this.totalKeHoach.textContent, 10) || 0,
+        parseInt(this.totalHienCo.textContent, 10) || 0,
+        parseInt(this.totalCaoNgay.textContent, 10) || 0,
+        parseInt(this.totalVang.textContent, 10) || 0,
+        parseInt(this.totalThieu.textContent, 10) || 0,
+        parseInt(this.totalChoang.textContent, 10) || 0,
+        null
+      ]);
+
+      // Dòng phân cách
+      wsData.push([]);
+      wsData.push([' * Công tác khác']);
+      wsData.push([]);
+
+      // Tiêu đề bảng công tác khác
+      wsData.push(['STT', 'Nội dung công việc', null, null, null, null, null, null, 'Địa điểm', 'Lực lượng thực hiện']);
+
+      // Dữ liệu công tác khác
+      this.otherTasks.forEach((t, idx) => {
+        wsData.push([
+          idx + 1,
+          t.noiDung || '',
+          null, null, null, null, null, null,
+          t.diaDiem || '',
+          t.lucLuong || ''
+        ]);
+      });
+
+      // Tạo Sheet từ ma trận dữ liệu
+      const ws = XLSX.utils.aoa_to_sheet(wsData);
+
+      // Cấu hình Merge Cells như mẫu
+      ws['!merges'] = [
+        // Bảng 1 Header merges
+        { s: { r: 5, c: 0 }, e: { r: 6, c: 0 } }, // Tổ
+        { s: { r: 5, c: 1 }, e: { r: 6, c: 1 } }, // Phiên cạo
+        { s: { r: 5, c: 2 }, e: { r: 6, c: 2 } }, // Nhịp độ
+        { s: { r: 5, c: 3 }, e: { r: 5, c: 7 } }, // Lao động (người)
+        { s: { r: 5, c: 8 }, e: { r: 6, c: 8 } }, // Số phần cây nhận cạo choàng
+        { s: { r: 5, c: 9 }, e: { r: 6, c: 9 } }  // Ghi chú
+      ];
+
+      // Đặt độ rộng cột
+      ws['!cols'] = [
+        { wch: 10 }, // A: Tổ
+        { wch: 10 }, // B: Phiên cạo
+        { wch: 12 }, // C: Nhịp độ
+        { wch: 12 }, // D: Kế hoạch
+        { wch: 12 }, // E: Hiện có
+        { wch: 12 }, // F: Cạo/ngày
+        { wch: 10 }, // G: Vắng
+        { wch: 10 }, // H: Thiếu
+        { wch: 25 }, // I: Số phần cạo choàng / Địa điểm
+        { wch: 30 }  // J: Ghi chú / Lực lượng thực hiện
+      ];
+
+      const wb = XLSX.utils.book_new();
+      const sheetName = `Ngày ${dateVN.replace(/\//g, '-')}`;
+      XLSX.utils.book_append_sheet(wb, ws, sheetName);
+
+      const fileName = `Báo cáo SX hàng ngày - ${teamName} - ${dateVN.replace(/\//g, '-')}.xlsx`;
+      XLSX.writeFile(wb, fileName);
+      this.showToast(`Đã xuất file: ${fileName}`, 'success');
+    } catch (err) {
+      console.error(err);
+      this.showToast(`Lỗi xuất Excel: ${err.message}`, 'error');
+    }
+  }
+
+  // Xuất Báo Cáo dạng Ảnh (.PNG / .JPG / Zalo)
+  async openImagePreview() {
+    try {
+      if (typeof html2canvas === 'undefined') {
+        this.showToast('Thư viện chụp ảnh đang tải, vui lòng thử lại sau giây lát...', 'warning');
+        return;
+      }
+
+      this.showToast('Đang tạo ảnh báo cáo chuẩn mẫu...', 'info');
+
+      const dateVN = this.formatDateVN(this.currentDate);
+      const teamName = this.currentUser ? this.currentUser.team : 'Đội 02';
+
+      // 1. Điền thông tin vào DOM Template Offscreen
+      const capTeamTitle = document.getElementById('cap-team-title');
+      if (capTeamTitle) capTeamTitle.textContent = teamName.toUpperCase();
+      if (this.capTeamName) this.capTeamName.textContent = teamName.toUpperCase();
+      if (this.capReportDate) this.capReportDate.textContent = `BÁO CÁO SẢN XUẤT NGÀY: ${dateVN}`;
+      const [y, m, d] = (this.currentDate || '').split('-');
+      const capDay = document.getElementById('cap-day');
+      const capMonth = document.getElementById('cap-month');
+      const capYear = document.getElementById('cap-year');
+      if (capDay && d) capDay.textContent = d;
+      if (capMonth && m) capMonth.textContent = m;
+      if (capYear && y) capYear.textContent = y;
+
+      // Bảng 1: Cạo mủ
+      this.capTappingTbody.innerHTML = '';
+      this.tappingRows.forEach(r => {
+        const kh = parseInt(r.keHoach, 10) || 0;
+        const hc = parseInt(r.hienCo, 10) || 0;
+        const cn = parseInt(r.caoNgay, 10) || 0;
+        const choang = parseInt(r.choang, 10) || 0;
+        const vang = cn - hc;
+        const thieu = hc - kh;
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${r.to}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${r.phien}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${r.nhipDo}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: right;">${kh}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: right;">${hc}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: right;">${cn}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: right;">${vang}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: right;">${thieu}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${choang || ''}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: left;">${r.ghiChu || ''}</td>
+        `;
+        this.capTappingTbody.appendChild(tr);
+      });
+
+      // Dòng Cộng Đội (Chữ và số màu đỏ như mẫu)
+      if (this.capTotalLabel) this.capTotalLabel.textContent = `Cộng ${teamName}`;
+      if (this.capTotalKh) this.capTotalKh.textContent = this.totalKeHoach.textContent;
+      if (this.capTotalHc) this.capTotalHc.textContent = this.totalHienCo.textContent;
+      if (this.capTotalCn) this.capTotalCn.textContent = this.totalCaoNgay.textContent;
+      if (this.capTotalVang) this.capTotalVang.textContent = this.totalVang.textContent;
+      if (this.capTotalThieu) this.capTotalThieu.textContent = this.totalThieu.textContent;
+      if (this.capTotalChoang) this.capTotalChoang.textContent = this.totalChoang.textContent;
+
+      // Bảng 2: Công tác khác
+      this.capOtherTbody.innerHTML = '';
+      if (this.otherTasks.length === 0) {
+        this.capOtherTbody.innerHTML = `
+          <tr>
+            <td colspan="4" style="border: 1px solid #000; padding: 6px; text-align: center; color: #888; font-style: italic;">Không có phát sinh công tác khác</td>
+          </tr>
+        `;
+      } else {
+        this.otherTasks.forEach((t, idx) => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${idx + 1}</td>
+            <td style="border: 1px solid #000; padding: 4px 8px; text-align: left;">${t.noiDung || ''}</td>
+            <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${t.diaDiem || ''}</td>
+            <td style="border: 1px solid #000; padding: 4px 8px; text-align: left;">${t.lucLuong || ''}</td>
+          `;
+          this.capOtherTbody.appendChild(tr);
+        });
+      }
+
+      // 2. Chụp khung hình bằng html2canvas với độ phân giải cao 2x
+      const captureElem = document.getElementById('print-container') || document.getElementById('excel-capture-zone');
+      if (!captureElem) {
+        this.showToast('Không tìm thấy vùng tạo ảnh báo cáo', 'error');
+        return;
+      }
+      const canvas = await html2canvas(captureElem, {
+        scale: 2,
+        backgroundColor: '#ffffff',
+        useCORS: true,
+        logging: false
+      });
+
+      this.currentCanvas = canvas;
+      const dataUrl = canvas.toDataURL('image/png');
+      const imgEl = document.getElementById('image-preview-element') || this.imagePreviewImg;
+      const spinnerEl = document.getElementById('image-loading-spinner');
+      const downloadLink = document.getElementById('btn-download-image-file');
+      if (imgEl) {
+        imgEl.src = dataUrl;
+        imgEl.classList.remove('hidden');
+      }
+      if (spinnerEl) spinnerEl.classList.add('hidden');
+      if (downloadLink) {
+        downloadLink.href = dataUrl;
+        downloadLink.download = `BaoCao_${teamName}_${dateVN.replace(/\//g, '-')}.png`;
+      }
+      if (this.modalImagePreview) this.modalImagePreview.classList.remove('hidden');
+      try {
+        history.pushState({ modal: 'image' }, '');
+      } catch (e) {}
+      this.showToast('Đã tạo ảnh thành công!', 'success');
+    } catch (err) {
+      console.error(err);
+      this.showToast(`Lỗi tạo ảnh: ${err.message}`, 'error');
+    }
+  }
+
+  // Tải file ảnh về máy
+  downloadImage(format = 'png') {
+    if (!this.currentCanvas) {
+      this.showToast('Chưa có ảnh để tải!', 'warning');
+      return;
+    }
+
+    const dateVN = this.formatDateVN(this.currentDate);
+    const teamName = this.currentUser ? this.currentUser.team : 'Đội 02';
+    const mimeType = format === 'jpeg' ? 'image/jpeg' : 'image/png';
+    const ext = format === 'jpeg' ? 'jpg' : 'png';
+    const fileName = `Báo cáo SX hàng ngày - ${teamName} - ${dateVN.replace(/\//g, '-')}.${ext}`;
+
+    const link = document.createElement('a');
+    link.download = fileName;
+    link.href = this.currentCanvas.toDataURL(mimeType, 0.95);
+    link.click();
+    this.showToast(`Đã tải ảnh: ${fileName}`, 'success');
+  }
+
+  // Sao chép ảnh vào Clipboard để dán trực tiếp vào Zalo (Ctrl + V)
+  async copyImageToClipboard() {
+    if (!this.currentCanvas) return;
+
+    try {
+      if (navigator.clipboard && window.ClipboardItem) {
+        this.currentCanvas.toBlob(async (blob) => {
+          if (!blob) {
+            this.showToast('Không thể tạo file ảnh từ Canvas', 'error');
+            return;
+          }
+          await navigator.clipboard.write([
+            new ClipboardItem({ 'image/png': blob })
+          ]);
+          this.showToast('✅ Đã sao chép ảnh vào Clipboard! Bạn chỉ cần vào Zalo và bấm Ctrl + V (Dán) là gửi được ngay.', 'success');
+        }, 'image/png');
+      } else {
+        this.showToast('Trình duyệt chưa hỗ trợ copy ảnh tự động, vui lòng bấm "Tải Ảnh PNG"', 'warning');
+      }
+    } catch (err) {
+      console.warn('Lỗi copy clipboard:', err);
+      this.showToast('Không thể copy trực tiếp vào Clipboard, vui lòng dùng nút "Tải Ảnh PNG"', 'warning');
+    }
+  }
+
+  // Quản lý Modal Lịch Sử
+  async openHistoryModal() {
+    if (!this.modalHistory) return;
+    this.modalHistory.classList.remove('hidden');
+    this.renderHistoryList();
+
+    try {
+      history.pushState({ modal: 'history' }, '');
+    } catch (e) {}
+
+    // Tự động tải thêm danh sách báo cáo từ Firebase nếu có mạng (chỉ tải cho đúng đội đang đăng nhập)
+    if (window.syncManager && window.syncManager.isOnline) {
+      try {
+        const teamId = this.currentUser ? this.currentUser.team : null;
+        if (teamId) {
+          await window.syncManager.fetchReportsFromFirestore(teamId);
+          this.renderHistoryList();
+        }
+      } catch (e) {
+        console.warn('Lỗi tải lịch sử từ Firestore:', e);
+      }
+    }
+  }
+
+  renderHistoryList() {
+    const currentTeam = this.currentUser ? this.currentUser.team : null;
+    let allReports = window.syncManager ? window.syncManager.getLocalReports() : [];
+    
+    // BẢO MẬT & PHÂN QUYỀN ĐỘI: Chỉ xem được lịch sử dữ liệu của đội đang đăng nhập
+    const reports = currentTeam ? allReports.filter(r => r.teamId === currentTeam) : allReports;
+    this.historyListContainer.innerHTML = '';
+
+    if (reports.length === 0) {
+      this.historyListContainer.innerHTML = `
+        <div class="text-center py-8 text-slate-400">
+          <i class="fa-regular fa-folder-open text-4xl mb-2"></i>
+          <p class="text-sm font-medium">Chưa có bản ghi báo cáo nào của ${currentTeam || 'Đội này'}.</p>
+        </div>
+      `;
+      return;
+    }
+
+    reports.forEach(r => {
+      const card = document.createElement('div');
+      card.className = 'p-3.5 bg-slate-50 hover:bg-slate-100 rounded-xl border border-slate-200 transition flex items-center justify-between gap-3';
+      
+      const isSynced = r.synced;
+      const syncTimeStr = this.formatDateTimeVN(r.syncedAt || r.updatedAt);
+      const syncLabel = syncTimeStr ? `Đồng bộ vào lúc ${syncTimeStr}` : 'Đồng bộ lên Firebase';
+      const statusBadge = isSynced 
+        ? `<span class="text-[11px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-semibold inline-flex items-center gap-1"><i class="fa-solid fa-cloud-check text-emerald-600"></i>${syncLabel}</span>`
+        : `<span class="text-[11px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded font-semibold inline-flex items-center gap-1"><i class="fa-solid fa-cloud-arrow-up text-amber-600"></i>Chờ mạng sync</span>`;
+
+      card.innerHTML = `
+        <div class="flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-bold text-sm text-slate-800">Ngày ${r.reportDateVN || r.reportDate}</span>
+            <span class="text-xs bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded font-semibold">${r.teamId || ''}</span>
+            ${statusBadge}
+          </div>
+          <div class="text-xs text-slate-500 mt-1">
+            <span>Cạo/ngày: <b>${r.totals ? r.totals.caoNgay : 0}</b></span> • 
+            <span>Vắng: <b class="text-rose-600">${r.totals ? r.totals.vang : 0}</b></span> • 
+            <span>Người lập: ${r.reporter || 'Chưa rõ'}</span>
+          </div>
+        </div>
+        <div class="flex items-center space-x-1.5 shrink-0">
+          <button data-id="${r.id}" class="btn-load-report bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-2.5 py-1.5 rounded font-semibold transition">
+            Xem / Sửa
+          </button>
+          <button data-id="${r.id}" class="btn-del-report bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs px-2 py-1.5 rounded font-semibold transition" title="Xóa báo cáo này">
+            <i class="fa-solid fa-trash-can"></i>
+          </button>
+        </div>
+      `;
+
+      card.querySelector('.btn-load-report').addEventListener('click', () => {
+        this.loadSpecificReport(r);
+        this.modalHistory.classList.add('hidden');
+      });
+
+      card.querySelector('.btn-del-report').addEventListener('click', () => {
+        if (confirm(`Bạn có chắc muốn xóa báo cáo ngày ${r.reportDateVN || r.reportDate} của ${r.teamId}?`)) {
+          if (window.syncManager) {
+            window.syncManager.deleteLocalReport(r.id);
+          }
+          this.renderHistoryList();
+          this.showToast('Đã xóa báo cáo thành công', 'info');
+        }
+      });
+
+      this.historyListContainer.appendChild(card);
+    });
+
+    // Nút Xóa toàn bộ lịch sử của đội hiện tại
+    const btnClearAll = document.getElementById('btn-clear-all-history');
+    if (btnClearAll && !btnClearAll.hasAttribute('data-bound')) {
+      btnClearAll.setAttribute('data-bound', 'true');
+      btnClearAll.addEventListener('click', () => {
+        if (confirm(`Bạn có chắc chắn muốn xóa TOÀN BỘ lịch sử báo cáo của ${currentTeam || 'Đội này'} không?`)) {
+          if (window.syncManager) {
+            if (currentTeam) {
+              const remaining = allReports.filter(r => r.teamId !== currentTeam);
+              localStorage.setItem(window.syncManager.reportsKey, JSON.stringify(remaining));
+            } else {
+              window.syncManager.clearAllLocalReports();
+            }
+          }
+          this.renderHistoryList();
+          this.resetFormData();
+          this.showToast(`Đã xóa toàn bộ lịch sử của ${currentTeam || 'Đội'}`, 'success');
+        }
+      });
+    }
+  }
+
+  loadSpecificReport(report) {
+    this.isViewingHistory = true;
+    this.currentReportId = report.id;
+    this.currentDate = report.reportDate;
+    this.reportDateInput.value = this.currentDate;
+    this.tappingRows = JSON.parse(JSON.stringify(report.tappingRows || DEFAULT_TAPPING_ROWS));
+    this.otherTasks = JSON.parse(JSON.stringify(report.otherTasks || DEFAULT_OTHER_TASKS));
+
+    if (this.bannerViewingHistory && this.historyViewingDate) {
+      this.historyViewingDate.textContent = this.formatDateVN(report.reportDate);
+      this.bannerViewingHistory.classList.remove('hidden');
+    }
+
+    this.renderTappingRows();
+    this.renderOtherTasks();
+    this.showToast(`Đang xem lại báo cáo ngày ${this.formatDateVN(report.reportDate)}. Bấm "Trở về" để quay lại hôm nay.`, 'info');
+    try {
+      history.pushState({ screen: 'viewing_history' }, '');
+    } catch (e) {}
+  }
+
+  // Quản lý Modal Cài đặt Firebase
+  openSettingsModal() {
+    this.modalSettings.classList.remove('hidden');
+    const cfg = window.syncManager ? window.syncManager.getConfig() : {};
+    this.cfgApiKey.value = cfg.apiKey || '';
+    this.cfgAuthDomain.value = cfg.authDomain || '';
+    this.cfgProjectId.value = cfg.projectId || '';
+    this.cfgStorageBucket.value = cfg.storageBucket || '';
+    this.cfgAppId.value = cfg.appId || '';
+  }
+
+  saveFirebaseConfig() {
+    const newConfig = {
+      apiKey: this.cfgApiKey.value.trim(),
+      authDomain: this.cfgAuthDomain.value.trim(),
+      projectId: this.cfgProjectId.value.trim(),
+      storageBucket: this.cfgStorageBucket.value.trim(),
+      appId: this.cfgAppId.value.trim()
+    };
+
+    if (!newConfig.apiKey || !newConfig.projectId) {
+      this.showToast('Vui lòng nhập tối thiểu API Key và Project ID!', 'warning');
+      return;
+    }
+
+    if (window.syncManager) {
+      window.syncManager.saveConfig(newConfig);
+      this.showToast('Đã lưu cấu hình Firebase! Hệ thống đang kết nối...', 'success');
+    }
+    this.modalSettings.classList.add('hidden');
+  }
+
+  clearFirebaseConfig() {
+    if (confirm('Xóa cấu hình Firebase và trở về chế độ lưu trữ cục bộ?')) {
+      localStorage.removeItem('dnkc_firebase_config');
+      location.reload();
+    }
+  }
+
+  // Lắng nghe trạng thái từ SyncManager
+  setupSyncManagerListeners() {
+    if (!window.syncManager) return;
+
+    window.syncManager.subscribe((type, data) => {
+      if (type === 'network_change') {
+        const offlineIndicator = document.getElementById('offline-indicator');
+        if (offlineIndicator) {
+          if (data.online) offlineIndicator.classList.add('hidden');
+          else offlineIndicator.classList.remove('hidden');
+        }
+        if (this.networkBar) {
+          if (data.online) {
+            this.networkBar.className = 'bg-emerald-600 text-white text-xs sm:text-sm py-1.5 px-3 flex items-center justify-between shadow-md transition-colors duration-300';
+            if (this.networkDot) this.networkDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-300 animate-pulse';
+            if (this.networkText) this.networkText.textContent = 'Đang trực tuyến (Online)';
+          } else {
+            this.networkBar.className = 'bg-slate-700 text-amber-300 text-xs sm:text-sm py-1.5 px-3 flex items-center justify-between shadow-md transition-colors duration-300';
+            if (this.networkDot) this.networkDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+            if (this.networkText) this.networkText.textContent = 'Mất mạng (Offline) - Đang lưu trữ trên thiết bị';
+          }
+        }
+      }
+
+      if (type === 'queue_change') {
+        const count = data.pendingCount || 0;
+        if (this.pendingCount) this.pendingCount.textContent = count;
+        if (this.pendingBadge) {
+          if (count > 0) {
+            this.pendingBadge.classList.remove('hidden');
+          } else {
+            this.pendingBadge.classList.add('hidden');
+          }
+        }
+      }
+
+      if (type === 'firebase_initialized') {
+        this.initCloudConfigListeners();
+      }
+    });
+
+    // Thử kết nối ngay nếu db đã sẵn sàng
+    this.initCloudConfigListeners();
+  }
+
+  // Lắng nghe và đồng bộ Realtime cấu hình từ Firebase Cloud (Gợi ý nhanh & Tài khoản các đội)
+  initCloudConfigListeners() {
+    if (!window.syncManager) return;
+    if (this._cloudConfigListenerBound) return;
+
+    const setupSnapshots = () => {
+      if (!window.syncManager || !window.syncManager.db) return false;
+      this._cloudConfigListenerBound = true;
+
+      // 1. Lắng nghe Realtime Gợi ý nhanh từ Firestore
+      try {
+        window.syncManager.db.collection('app_config').doc('quick_tasks')
+          .onSnapshot(doc => {
+            if (doc.exists) {
+              const data = doc.data();
+              if (data && Array.isArray(data.tasks)) {
+                console.log('⚡ Đồng bộ realtime Gợi ý nhanh từ Firebase Cloud:', data.tasks);
+                this.quickTasks = data.tasks;
+                localStorage.setItem('dnkc_quick_tasks', JSON.stringify(data.tasks));
+                this.renderQuickTasks();
+                if (this.currentAdminTab === 'quicktasks') {
+                  this.renderAdminQuickTasksManager();
+                }
+              }
+            }
+          }, err => {
+            console.warn('Lỗi kết nối realtime quick_tasks:', err);
+          });
+      } catch (e) {
+        console.warn('Lỗi thiết lập listener quick_tasks:', e);
+      }
+
+      // 2. Lắng nghe Realtime Tài khoản các đội từ Firestore
+      try {
+        window.syncManager.db.collection('app_config').doc('team_accounts')
+          .onSnapshot(doc => {
+            if (doc.exists) {
+              const data = doc.data();
+              if (data && Array.isArray(data.accounts) && data.accounts.length > 0) {
+                console.log('⚡ Đồng bộ realtime Tài khoản các đội từ Firebase Cloud:', data.accounts);
+                this.teamAccounts = data.accounts;
+                localStorage.setItem('dnkc_team_accounts', JSON.stringify(data.accounts));
+                if (this.currentAdminTab === 'accounts') {
+                  this.renderAdminAccounts();
+                }
+              }
+            }
+          }, err => {
+            console.warn('Lỗi kết nối realtime team_accounts:', err);
+          });
+      } catch (e) {
+        console.warn('Lỗi thiết lập listener team_accounts:', e);
+      }
+
+      return true;
+    };
+
+    if (!setupSnapshots()) {
+      let tries = 0;
+      const interval = setInterval(() => {
+        tries++;
+        if (setupSnapshots() || tries > 20) {
+          clearInterval(interval);
+        }
+      }, 500);
+    }
+  }
+
+  // Thông báo Toast nhỏ góc màn hình
+  showToast(message, type = 'info') {
+    const container = document.getElementById('toast-container');
+    const toast = document.createElement('div');
+    
+    let bg = 'bg-slate-800 text-white';
+    let icon = 'fa-circle-info text-blue-400';
+    if (type === 'success') {
+      bg = 'bg-emerald-700 text-white shadow-emerald-700/40';
+      icon = 'fa-circle-check text-emerald-300';
+    } else if (type === 'warning') {
+      bg = 'bg-amber-600 text-white shadow-amber-600/40';
+      icon = 'fa-triangle-exclamation text-amber-200';
+    } else if (type === 'error') {
+      bg = 'bg-rose-700 text-white shadow-rose-700/40';
+      icon = 'fa-circle-xmark text-rose-300';
+    }
+
+    toast.className = `${bg} shadow-lg rounded-xl px-4 py-2.5 text-xs sm:text-sm font-medium flex items-center space-x-2.5 pointer-events-auto transform translate-y-2 opacity-0 transition-all duration-300 max-w-sm`;
+    toast.innerHTML = `<i class="fa-solid ${icon} text-base"></i><span>${message}</span>`;
+
+    container.appendChild(toast);
+
+    // Hiển thị mượt mà
+    setTimeout(() => {
+      toast.classList.remove('translate-y-2', 'opacity-0');
+    }, 10);
+
+    // Tự biến mất sau 3.5s
+    setTimeout(() => {
+      toast.classList.add('opacity-0', 'translate-y-2');
+      setTimeout(() => toast.remove(), 300);
+    }, 3500);
+  }
+
+  // ==================== QUẢN TRỊ ADMIN MODULE ====================
+
+  loadTeamAccounts() {
+    try {
+      const saved = localStorage.getItem('dnkc_team_accounts');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return JSON.parse(JSON.stringify(DEFAULT_TEAM_ACCOUNTS));
+  }
+
+  saveTeamAccounts() {
+    localStorage.setItem('dnkc_team_accounts', JSON.stringify(this.teamAccounts));
+    if (window.syncManager && window.syncManager.isOnline && window.syncManager.db) {
+      window.syncManager.db.collection('app_config').doc('team_accounts').set({
+        accounts: this.teamAccounts,
+        updatedAt: new Date().toISOString()
+      }, { merge: true }).catch(() => {});
+    }
+  }
+
+  loadQuickTasks() {
+    try {
+      const saved = localStorage.getItem('dnkc_quick_tasks');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return JSON.parse(JSON.stringify(DEFAULT_QUICK_TASKS));
+  }
+
+  saveQuickTasks() {
+    localStorage.setItem('dnkc_quick_tasks', JSON.stringify(this.quickTasks));
+    this.renderQuickTasks();
+    if (window.syncManager && window.syncManager.db) {
+      window.syncManager.db.collection('app_config').doc('quick_tasks').set({
+        tasks: this.quickTasks,
+        updatedAt: new Date().toISOString()
+      }, { merge: true }).then(() => {
+        console.log('Đã lưu cấu hình Gợi ý nhanh lên Firebase Cloud');
+      }).catch((err) => {
+        console.error('Lỗi lưu quick_tasks lên Firebase:', err);
+      });
+    }
+  }
+
+  loadAuditLogs() {
+    try {
+      const saved = localStorage.getItem('dnkc_audit_logs');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return [];
+  }
+
+  addAuditLog(team, user, action) {
+    try {
+      const item = {
+        id: 'LOG_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
+        timestamp: new Date().toISOString(),
+        team: team || 'Hệ thống',
+        user: user || 'Chưa rõ',
+        action
+      };
+      this.auditLogs.unshift(item);
+      if (this.auditLogs.length > 500) this.auditLogs = this.auditLogs.slice(0, 500);
+      localStorage.setItem('dnkc_audit_logs', JSON.stringify(this.auditLogs));
+      if (window.syncManager && window.syncManager.isOnline && window.syncManager.db) {
+        window.syncManager.db.collection('audit_logs').add(item).catch(() => {});
+      }
+    } catch (e) {}
+  }
+
+  renderQuickTasks() {
+    const bar = document.getElementById('quick-tasks-bar');
+    if (!bar) return;
+    bar.innerHTML = '<span class="text-slate-600 font-bold text-[11px] mr-1 flex items-center gap-1.5 shrink-0"><i class="fa-solid fa-wand-magic-sparkles text-amber-500"></i> Gợi ý nhanh:</span>';
+
+    // Datalist hỗ trợ gợi ý autocomplete tự động khi gõ
+    let datalist = document.getElementById('quick-tasks-datalist');
+    if (!datalist) {
+      datalist = document.createElement('datalist');
+      datalist.id = 'quick-tasks-datalist';
+      document.body.appendChild(datalist);
+    }
+    datalist.innerHTML = this.quickTasks.map(t => `<option value="${t}">`).join('');
+
+    this.quickTasks.forEach(taskName => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'quick-task-btn bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 px-2.5 py-1 rounded-md text-xs font-semibold active:scale-95 transition flex items-center gap-1 shadow-sm';
+      btn.innerHTML = `<i class="fa-solid fa-plus text-[10px] text-emerald-600"></i> <span>${taskName}</span>`;
+      btn.addEventListener('click', () => {
+        const emptyRow = this.otherTasks.find(t => !t.noiDung && !t.diaDiem && !t.lucLuong);
+        if (emptyRow) {
+          emptyRow.noiDung = taskName;
+        } else {
+          this.otherTasks.push({
+            noiDung: taskName,
+            diaDiem: '',
+            lucLuong: ''
+          });
+        }
+        this.renderOtherTasks();
+        this.showToast(`Đã thêm gợi ý: ${taskName}`, 'info');
+      });
+      bar.appendChild(btn);
+    });
+  }
+
+  showAdminScreen() {
+    this.screenLogin.classList.add('hidden');
+    this.screenApp.classList.add('hidden');
+    if (this.screenAdmin) this.screenAdmin.classList.remove('hidden');
+
+    try {
+      history.pushState({ screen: 'admin' }, '');
+    } catch (e) {}
+
+    if (this.adminDashDateInput) {
+      this.adminDashDateInput.value = this.currentDate;
+    }
+    this.switchAdminTab('dashboard');
+    this.renderAdminDashboard(this.currentDate);
+  }
+
+  bindAdminEvents() {
+    // Chuyển tab Admin
+    if (this.adminTabBtns) {
+      this.adminTabBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          const tab = btn.getAttribute('data-tab');
+          this.switchAdminTab(tab);
+        });
+      });
+    }
+
+    // Đăng xuất Admin
+    if (this.btnAdminLogout) {
+      this.btnAdminLogout.addEventListener('click', () => {
+        this.addAuditLog('ADMIN', 'Admin', 'Đăng xuất khỏi Trang Quản Trị');
+        this.showLoginScreen();
+        this.showToast('Đã đăng xuất khỏi trang Admin', 'info');
+      });
+    }
+
+    // Chuyển sang xem biểu mẫu đội theo đúng đội đã chọn
+    if (this.btnAdminSwitchClient) {
+      this.btnAdminSwitchClient.addEventListener('click', () => {
+        const selectEl = document.getElementById('admin-switch-team-select');
+        const selectedTeam = selectEl ? selectEl.value : 'Đội 02';
+        const acc = this.teamAccounts.find(a => a.team === selectedTeam);
+        const leaderName = acc ? `${acc.leader} (Admin xem)` : `Quản trị viên (${selectedTeam})`;
+        this.currentUser = { team: selectedTeam, fullName: leaderName, role: 'admin' };
+        this.showAppScreen();
+        this.showToast(`Đang xem biểu mẫu ${selectedTeam}`, 'info');
+      });
+    }
+
+    // Tab 1: Dashboard Events
+    if (this.adminDashDateInput) {
+      this.adminDashDateInput.addEventListener('change', (e) => {
+        this.renderAdminDashboard(e.target.value);
+      });
+    }
+    if (this.btnAdminDashToday) {
+      this.btnAdminDashToday.addEventListener('click', () => {
+        const today = this.getTodayDateString();
+        this.adminDashDateInput.value = today;
+        this.renderAdminDashboard(today);
+      });
+    }
+    if (this.btnAdminDashRefresh) {
+      this.btnAdminDashRefresh.addEventListener('click', async () => {
+        if (window.syncManager && window.syncManager.isOnline) {
+          try {
+            await window.syncManager.fetchReportsFromFirestore(null);
+          } catch (e) {}
+        }
+        this.renderAdminDashboard(this.adminDashDateInput.value || this.currentDate);
+        this.showToast('Đã làm mới dữ liệu toàn bộ các đội', 'success');
+      });
+    }
+
+    // Tab 2: Accounts Events
+    if (this.btnSaveAllAccounts) {
+      this.btnSaveAllAccounts.addEventListener('click', () => {
+        this.saveAllAccountsFromInputs();
+      });
+    }
+
+    // Bật/tắt con mắt mật khẩu trong form đổi mật khẩu Admin
+    const setupAdminPwdToggle = (btnId, inputId, iconId) => {
+      const btn = document.getElementById(btnId);
+      const input = document.getElementById(inputId);
+      const icon = document.getElementById(iconId);
+      if (btn && input && icon) {
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const isPwd = input.getAttribute('type') === 'password';
+          input.setAttribute('type', isPwd ? 'text' : 'password');
+          icon.className = isPwd
+            ? 'fa-solid fa-eye text-emerald-600 text-sm'
+            : 'fa-solid fa-eye-slash text-slate-400 text-sm';
+          btn.title = isPwd ? 'Ẩn mật khẩu' : 'Hiện mật khẩu';
+        });
+      }
+    };
+    setupAdminPwdToggle('btn-toggle-admin-cur-pwd', 'input-admin-cur-pwd', 'icon-toggle-admin-cur-pwd');
+    setupAdminPwdToggle('btn-toggle-admin-new-pwd', 'input-admin-new-pwd', 'icon-toggle-admin-new-pwd');
+
+    if (this.formChangeAdminPwd) {
+      this.formChangeAdminPwd.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const curPwd = document.getElementById('input-admin-cur-pwd').value.trim();
+        const newPwd = document.getElementById('input-admin-new-pwd').value.trim();
+        if (curPwd !== (this.adminPassword || 'admin123')) {
+          this.showToast('Mật khẩu Admin hiện tại không đúng', 'error');
+          return;
+        }
+        if (!newPwd) {
+          this.showToast('Vui lòng nhập mật khẩu mới', 'warning');
+          return;
+        }
+        this.adminPassword = newPwd;
+        localStorage.setItem('dnkc_admin_password', newPwd);
+        this.addAuditLog('ADMIN', 'Admin', 'Đổi mật khẩu Quản Trị Viên Admin');
+        this.formChangeAdminPwd.reset();
+        this.showToast('Đã cập nhật mật khẩu Admin thành công!', 'success');
+      });
+    }
+
+    // Tab 3: Logs Events
+    if (this.adminFilterLogTeam) {
+      this.adminFilterLogTeam.addEventListener('change', () => {
+        this.renderAdminLogs();
+      });
+    }
+    if (this.btnClearAdminLogs) {
+      this.btnClearAdminLogs.addEventListener('click', () => {
+        if (confirm('Bạn có chắc muốn xóa toàn bộ lịch sử Audit Log không?')) {
+          this.auditLogs = [];
+          localStorage.removeItem('dnkc_audit_logs');
+          this.renderAdminLogs();
+          this.showToast('Đã xóa toàn bộ lịch sử log', 'info');
+        }
+      });
+    }
+
+    // Tab 4: Quick Tasks Events
+    if (this.formAddQuickTask) {
+      this.formAddQuickTask.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const val = this.inputNewQuickTask.value.trim();
+        if (val) {
+          if (!this.quickTasks.includes(val)) {
+            this.quickTasks.push(val);
+            this.saveQuickTasks();
+            this.renderAdminQuickTasksManager();
+            this.addAuditLog('ADMIN', 'Admin', `Thêm gợi ý nhanh mới: ${val}`);
+            this.showToast(`Đã thêm gợi ý: ${val}`, 'success');
+          } else {
+            this.showToast('Gợi ý này đã tồn tại', 'warning');
+          }
+          this.inputNewQuickTask.value = '';
+        }
+      });
+    }
+    if (this.btnResetDefaultQuicktasks) {
+      this.btnResetDefaultQuicktasks.addEventListener('click', () => {
+        if (confirm('Khôi phục danh sách gợi ý nhanh về mặc định ban đầu?')) {
+          this.quickTasks = JSON.parse(JSON.stringify(DEFAULT_QUICK_TASKS));
+          this.saveQuickTasks();
+          this.renderAdminQuickTasksManager();
+          this.showToast('Đã khôi phục gợi ý nhanh mặc định', 'info');
+        }
+      });
+    }
+
+    // Tab 5: Excel Export
+    if (this.formAdminExportExcel) {
+      this.formAdminExportExcel.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const team = document.getElementById('admin-excel-team').value;
+        const fromDate = document.getElementById('admin-excel-from-date').value;
+        const toDate = document.getElementById('admin-excel-to-date').value;
+        this.exportAdminExcelReport(team, fromDate, toDate);
+      });
+    }
+
+    // Modal Admin Detail Report Close
+    if (this.btnCloseAdminReportModal) {
+      this.btnCloseAdminReportModal.addEventListener('click', () => this.closeAdminViewReportModal());
+    }
+    if (this.btnCloseAdminReportModal2) {
+      this.btnCloseAdminReportModal2.addEventListener('click', () => this.closeAdminViewReportModal());
+    }
+  }
+
+  switchAdminTab(tabName) {
+    this.currentAdminTab = tabName;
+    if (this.adminTabBtns) {
+      this.adminTabBtns.forEach(btn => {
+        if (btn.getAttribute('data-tab') === tabName) {
+          btn.className = 'admin-tab-btn active px-3.5 py-2 rounded-lg bg-emerald-600 text-white flex items-center gap-1.5 whitespace-nowrap transition shadow';
+        } else {
+          btn.className = 'admin-tab-btn px-3.5 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-700 flex items-center gap-1.5 whitespace-nowrap transition';
+        }
+      });
+    }
+
+    if (this.adminTabPanes) {
+      this.adminTabPanes.forEach(pane => {
+        if (pane.id === `pane-admin-${tabName}`) {
+          pane.classList.remove('hidden');
+        } else {
+          pane.classList.add('hidden');
+        }
+      });
+    }
+
+    if (tabName === 'dashboard') {
+      this.renderAdminDashboard(this.adminDashDateInput ? this.adminDashDateInput.value || this.currentDate : this.currentDate);
+    } else if (tabName === 'accounts') {
+      this.renderAdminAccounts();
+    } else if (tabName === 'logs') {
+      this.renderAdminLogs();
+    } else if (tabName === 'quicktasks') {
+      this.renderAdminQuickTasksManager();
+    } else if (tabName === 'excel') {
+      this.initAdminExcelDates();
+    }
+  }
+
+  // Render Dashboard Admin theo ngày
+  async renderAdminDashboard(dateStr) {
+    if (!dateStr) dateStr = this.getTodayDateString();
+    const allReports = window.syncManager ? window.syncManager.getLocalReports() : [];
+    const dateReports = allReports.filter(r => r.reportDate === dateStr);
+
+    const teams = ['Đội 01', 'Đội 02', 'Đội 03'];
+    let submittedCount = 0;
+    let sumCao = 0;
+    let sumVang = 0;
+    let sumThieu = 0;
+    let sumChoang = 0;
+
+    teams.forEach(t => {
+      const rep = dateReports.find(r => r.teamId === t);
+      if (rep && rep.totals) {
+        submittedCount++;
+        sumCao += (rep.totals.caoNgay || 0);
+        sumVang += (rep.totals.vang || 0);
+        sumThieu += (rep.totals.thieu || 0);
+        sumChoang += (rep.totals.choang || 0);
+      }
+    });
+
+    const statProgress = document.getElementById('admin-stat-progress');
+    const statCao = document.getElementById('admin-stat-cao');
+    const statVang = document.getElementById('admin-stat-vang');
+    const statThieu = document.getElementById('admin-stat-thieu');
+    const statChoang = document.getElementById('admin-stat-choang');
+
+    if (statProgress) statProgress.textContent = `${submittedCount}/3 Đội`;
+    if (statCao) statCao.textContent = `${sumCao} người`;
+    if (statVang) statVang.textContent = `${sumVang}`;
+    if (statThieu) statThieu.textContent = `${sumThieu}`;
+    if (statChoang) statChoang.textContent = `${sumChoang} người`;
+
+    if (!this.adminTeamsCards) return;
+    this.adminTeamsCards.innerHTML = '';
+
+    teams.forEach(teamName => {
+      const rep = dateReports.find(r => r.teamId === teamName);
+      const isSubmitted = !!rep;
+      const card = document.createElement('div');
+      card.className = `p-4 rounded-2xl border transition shadow-sm ${isSubmitted ? 'bg-white border-slate-200' : 'bg-slate-50/80 border-dashed border-slate-300'}`;
+
+      const statusBadge = isSubmitted
+        ? `<span class="bg-emerald-100 text-emerald-800 text-[11px] font-bold px-2.5 py-0.5 rounded-full inline-flex items-center gap-1"><i class="fa-solid fa-circle-check text-emerald-600"></i> Đã nộp báo cáo</span>`
+        : `<span class="bg-amber-100 text-amber-800 text-[11px] font-bold px-2.5 py-0.5 rounded-full inline-flex items-center gap-1"><i class="fa-solid fa-clock text-amber-600"></i> Chưa nộp</span>`;
+
+      const submitTime = isSubmitted && (rep.syncedAt || rep.updatedAt)
+        ? `Lúc: ${this.formatDateTimeVN(rep.syncedAt || rep.updatedAt)}`
+        : '';
+
+      const reporterName = isSubmitted ? (rep.reporter || 'Đội trưởng') : 'Chưa ghi nhận';
+      const tot = (rep && rep.totals) ? rep.totals : { keHoach: 0, hienCo: 0, caoNgay: 0, vang: 0, thieu: 0, choang: 0 };
+      const otherTasksCount = (rep && rep.otherTasks) ? rep.otherTasks.length : 0;
+
+      card.innerHTML = `
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="font-bold text-base text-slate-800">${teamName.toUpperCase()}</h3>
+          ${statusBadge}
+        </div>
+        <div class="text-xs text-slate-500 mb-3">
+          <div>Người lập: <b class="text-slate-700">${reporterName}</b></div>
+          ${submitTime ? `<div class="text-[11px] text-slate-400 mt-0.5">${submitTime}</div>` : ''}
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 p-2.5 bg-slate-50 rounded-xl border border-slate-100 text-center text-xs mb-3">
+          <div>
+            <div class="text-[10px] text-slate-400 uppercase">Cạo/Ngày</div>
+            <div class="font-extrabold text-sm text-emerald-700">${tot.caoNgay}</div>
+          </div>
+          <div>
+            <div class="text-[10px] text-slate-400 uppercase">Vắng</div>
+            <div class="font-extrabold text-sm text-rose-600">${tot.vang}</div>
+          </div>
+          <div>
+            <div class="text-[10px] text-slate-400 uppercase">Thiếu</div>
+            <div class="font-extrabold text-sm text-amber-600">${tot.thieu}</div>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between text-xs text-slate-500 pt-1">
+          <span>Choàng: <b class="text-slate-700">${tot.choang}</b> • Việc khác: <b class="text-slate-700">${otherTasksCount}</b></span>
+          ${isSubmitted ? `<button class="btn-admin-view-rep bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-2.5 py-1.5 rounded-lg transition shadow">Xem chi tiết</button>` : ''}
+        </div>
+      `;
+
+      if (isSubmitted) {
+        card.querySelector('.btn-admin-view-rep').addEventListener('click', () => {
+          this.openAdminViewReportModal(rep);
+        });
+      }
+
+      this.adminTeamsCards.appendChild(card);
+    });
+  }
+
+  // Render Danh sách tài khoản các đội
+  renderAdminAccounts() {
+    if (!this.adminAccountsTbody) return;
+    this.adminAccountsTbody.innerHTML = '';
+
+    this.teamAccounts.forEach((acc, idx) => {
+      const tr = document.createElement('tr');
+      tr.className = 'hover:bg-slate-50 transition';
+      tr.innerHTML = `
+        <td class="py-3 font-bold text-slate-800">${acc.team}</td>
+        <td class="py-3">
+          <input type="text" value="${acc.leader || ''}" data-idx="${idx}" class="acc-leader-input w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium outline-none focus:ring-1 focus:ring-emerald-500">
+        </td>
+        <td class="py-3">
+          <div class="relative flex items-center">
+            <input type="password" value="${acc.pin || '123456'}" data-idx="${idx}" class="acc-pin-input w-full p-2 pr-8 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold outline-none focus:ring-1 focus:ring-emerald-500">
+            <button type="button" class="btn-toggle-row-pwd absolute right-2 text-slate-400 hover:text-emerald-600 text-xs">
+              <i class="fa-solid fa-eye-slash"></i>
+            </button>
+          </div>
+        </td>
+        <td class="py-3 text-center">
+          <button type="button" data-idx="${idx}" class="btn-save-single-acc bg-slate-100 hover:bg-emerald-50 text-emerald-700 hover:text-emerald-800 font-bold text-xs px-3 py-1.5 rounded-lg border border-slate-200 transition">
+            Lưu
+          </button>
+        </td>
+      `;
+
+      // Nút ẩn hiện mật khẩu dòng
+      const pwdInput = tr.querySelector('.acc-pin-input');
+      const toggleBtn = tr.querySelector('.btn-toggle-row-pwd');
+      toggleBtn.addEventListener('click', () => {
+        const isPwd = pwdInput.getAttribute('type') === 'password';
+        pwdInput.setAttribute('type', isPwd ? 'text' : 'password');
+        toggleBtn.innerHTML = isPwd ? '<i class="fa-solid fa-eye text-emerald-600"></i>' : '<i class="fa-solid fa-eye-slash"></i>';
+      });
+
+      // Nút lưu đơn lẻ
+      tr.querySelector('.btn-save-single-acc').addEventListener('click', () => {
+        const leaderVal = tr.querySelector('.acc-leader-input').value.trim();
+        const pinVal = tr.querySelector('.acc-pin-input').value.trim();
+        this.teamAccounts[idx].leader = leaderVal;
+        this.teamAccounts[idx].pin = pinVal || '123456';
+        this.saveTeamAccounts();
+        this.addAuditLog('ADMIN', 'Admin', `Cập nhật thông tin tài khoản ${acc.team}`);
+        this.showToast(`Đã lưu thông tin tài khoản ${acc.team}`, 'success');
+      });
+
+      this.adminAccountsTbody.appendChild(tr);
+    });
+  }
+
+  saveAllAccountsFromInputs() {
+    if (!this.adminAccountsTbody) return;
+    const leaderInputs = this.adminAccountsTbody.querySelectorAll('.acc-leader-input');
+    const pinInputs = this.adminAccountsTbody.querySelectorAll('.acc-pin-input');
+
+    this.teamAccounts.forEach((acc, idx) => {
+      if (leaderInputs[idx]) acc.leader = leaderInputs[idx].value.trim();
+      if (pinInputs[idx]) acc.pin = pinInputs[idx].value.trim() || '123456';
+    });
+
+    this.saveTeamAccounts();
+    this.addAuditLog('ADMIN', 'Admin', 'Lưu thay đổi tất cả tài khoản các đội');
+    this.showToast('Đã lưu thành công tất cả tài khoản các đội!', 'success');
+  }
+
+  // Render Danh sách Audit Logs
+  renderAdminLogs() {
+    if (!this.adminLogsTbody) return;
+    this.adminLogsTbody.innerHTML = '';
+    const filter = this.adminFilterLogTeam ? this.adminFilterLogTeam.value : 'ALL';
+    const logs = filter === 'ALL' ? this.auditLogs : this.auditLogs.filter(l => l.team === filter);
+
+    if (logs.length === 0) {
+      this.adminLogsTbody.innerHTML = `
+        <tr>
+          <td colspan="4" class="py-8 text-center text-slate-400 italic">
+            Chưa có ghi nhận hoạt động nào.
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    logs.forEach(l => {
+      const tr = document.createElement('tr');
+      tr.className = 'hover:bg-slate-50 transition';
+      tr.innerHTML = `
+        <td class="py-2.5 font-medium text-slate-500 whitespace-nowrap">${this.formatDateTimeVN(l.timestamp)}</td>
+        <td class="py-2.5">
+          <span class="bg-slate-200 text-slate-800 text-[11px] font-bold px-2 py-0.5 rounded">${l.team}</span>
+        </td>
+        <td class="py-2.5 font-semibold text-slate-700">${l.user}</td>
+        <td class="py-2.5 font-medium text-slate-800">${l.action}</td>
+      `;
+      this.adminLogsTbody.appendChild(tr);
+    });
+  }
+
+  // Render Danh sách Gợi ý nhanh trong Admin
+  renderAdminQuickTasksManager() {
+    if (!this.adminQuickTasksList) return;
+    this.adminQuickTasksList.innerHTML = '';
+
+    if (this.quickTasks.length === 0) {
+      this.adminQuickTasksList.innerHTML = '<span class="text-xs text-slate-400 italic">Chưa có công việc gợi ý nào.</span>';
+      return;
+    }
+
+    this.quickTasks.forEach((task, idx) => {
+      const tag = document.createElement('div');
+      tag.className = 'bg-slate-100 hover:bg-slate-200 text-slate-800 px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold flex items-center gap-2 transition';
+      tag.innerHTML = `
+        <span>${task}</span>
+        <button type="button" data-idx="${idx}" class="btn-del-quick-tag text-slate-400 hover:text-rose-600 transition">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      `;
+
+      tag.querySelector('.btn-del-quick-tag').addEventListener('click', () => {
+        this.quickTasks.splice(idx, 1);
+        this.saveQuickTasks();
+        this.renderAdminQuickTasksManager();
+        this.addAuditLog('ADMIN', 'Admin', `Xóa gợi ý nhanh: ${task}`);
+        this.showToast(`Đã xóa gợi ý "${task}"`, 'info');
+      });
+
+      this.adminQuickTasksList.appendChild(tag);
+    });
+  }
+
+  initAdminExcelDates() {
+    const today = this.getTodayDateString();
+    const fromInput = document.getElementById('admin-excel-from-date');
+    const toInput = document.getElementById('admin-excel-to-date');
+    if (fromInput && !fromInput.value) fromInput.value = today;
+    if (toInput && !toInput.value) toInput.value = today;
+  }
+
+  // Xuất file Excel nâng cao theo từng đội hoặc tất cả các đội
+  exportAdminExcelReport(teamFilter, fromDate, toDate) {
+    if (typeof XLSX === 'undefined') {
+      this.showToast('Thư viện Excel đang tải, vui lòng thử lại sau', 'warning');
+      return;
+    }
+
+    const allReports = window.syncManager ? window.syncManager.getLocalReports() : [];
+    const matched = allReports.filter(r => {
+      const matchTeam = teamFilter === 'ALL' || r.teamId === teamFilter;
+      const matchFrom = !fromDate || r.reportDate >= fromDate;
+      const matchTo = !toDate || r.reportDate <= toDate;
+      return matchTeam && matchFrom && matchTo;
+    }).sort((a, b) => (a.reportDate || '').localeCompare(b.reportDate || ''));
+
+    if (matched.length === 0) {
+      this.showToast(`Không tìm thấy báo cáo nào trong khoảng từ ${fromDate} đến ${toDate}`, 'warning');
+      return;
+    }
+
+    const wb = XLSX.utils.book_new();
+
+    // Sheet 1: Bảng tổng hợp
+    const sumData = [];
+    sumData.push(['CÔNG TY TNHH PTCS ĐỒNG NAI KRATIE']);
+    sumData.push(['BÁO CÁO TỔNG HỢP SẢN XUẤT CẠO MỦ']);
+    sumData.push([`Phạm vi: ${teamFilter === 'ALL' ? 'Toàn Công Ty' : teamFilter} | Từ: ${this.formatDateVN(fromDate)} Đến: ${this.formatDateVN(toDate)}`]);
+    sumData.push([]);
+    sumData.push(['Ngày', 'Đội', 'Người Lập', 'Kế Hoạch', 'Hiện Có', 'Cạo/Ngày', 'Vắng', 'Thiếu', 'Choàng', 'Số Việc Khác', 'Thời Gian Đồng Bộ']);
+
+    matched.forEach(r => {
+      const tot = r.totals || { keHoach: 0, hienCo: 0, caoNgay: 0, vang: 0, thieu: 0, choang: 0 };
+      sumData.push([
+        r.reportDateVN || r.reportDate,
+        r.teamId,
+        r.reporter || '',
+        tot.keHoach,
+        tot.hienCo,
+        tot.caoNgay,
+        tot.vang,
+        tot.thieu,
+        tot.choang,
+        (r.otherTasks || []).length,
+        this.formatDateTimeVN(r.syncedAt || r.updatedAt)
+      ]);
+    });
+
+    const wsSummary = XLSX.utils.aoa_to_sheet(sumData);
+    XLSX.utils.book_append_sheet(wb, wsSummary, 'Tong_Hop');
+
+    // Sheet 2: Chi tiết tổ cạo mủ
+    const tapData = [];
+    tapData.push(['CHI TIẾT LAO ĐỘNG CẠO MỦ TỪNG TỔ']);
+    tapData.push([]);
+    tapData.push(['Ngày', 'Đội', 'Tổ', 'Phiên', 'Nhịp Độ', 'Kế Hoạch', 'Hiện Có', 'Cạo/Ngày', 'Vắng', 'Thiếu', 'Choàng', 'Ghi Chú']);
+
+    matched.forEach(r => {
+      (r.tappingRows || []).forEach(row => {
+        const kh = parseInt(row.keHoach, 10) || 0;
+        const hc = parseInt(row.hienCo, 10) || 0;
+        const cn = parseInt(row.caoNgay, 10) || 0;
+        tapData.push([
+          r.reportDateVN || r.reportDate,
+          r.teamId,
+          row.to,
+          row.phien || 'A',
+          row.nhipDo || 'D3',
+          kh,
+          hc,
+          cn,
+          cn - hc,
+          hc - kh,
+          parseInt(row.choang, 10) || 0,
+          row.ghiChu || ''
+        ]);
+      });
+    });
+
+    const wsTapping = XLSX.utils.aoa_to_sheet(tapData);
+    XLSX.utils.book_append_sheet(wb, wsTapping, 'Chi_Tiet_Cao_Mu');
+
+    // Sheet 3: Chi tiết công tác khác
+    const otherData = [];
+    otherData.push(['CHI TIẾT CÔNG TÁC KHÁC']);
+    otherData.push([]);
+    otherData.push(['Ngày', 'Đội', 'STT', 'Nội Dung Công Việc', 'Địa Điểm (Lô/Khoảnh)', 'Lực Lượng Thực Hiện']);
+
+    matched.forEach(r => {
+      (r.otherTasks || []).forEach((task, idx) => {
+        otherData.push([
+          r.reportDateVN || r.reportDate,
+          r.teamId,
+          idx + 1,
+          task.noiDung || '',
+          task.diaDiem || '',
+          task.lucLuong || ''
+        ]);
+      });
+    });
+
+    const wsOther = XLSX.utils.aoa_to_sheet(otherData);
+    XLSX.utils.book_append_sheet(wb, wsOther, 'Cong_Tac_Khac');
+
+    const fileName = `DNKC_TongHop_${teamFilter.replace(/\s+/g, '_')}_${fromDate}_${toDate}.xlsx`;
+    XLSX.writeFile(wb, fileName);
+    this.addAuditLog('ADMIN', 'Admin', `Xuất Excel tổng hợp: ${fileName}`);
+    this.showToast(`Đã xuất thành công file Excel (${matched.length} bản ghi)!`, 'success');
+  }
+
+  // Mở modal xem chi tiết báo cáo từ Admin
+  openAdminViewReportModal(report) {
+    if (!this.modalAdminViewReport) return;
+    this.modalAdminViewReport.classList.remove('hidden');
+    try {
+      history.pushState({ modal: 'admin_report' }, '');
+    } catch (e) {}
+
+    if (this.adminModalReportTitle) {
+      this.adminModalReportTitle.innerHTML = `<i class="fa-solid fa-file-lines text-emerald-400"></i> Báo Cáo Ngày ${report.reportDateVN || report.reportDate} - ${report.teamId}`;
+    }
+
+    if (!this.adminModalReportContent) return;
+    const tot = report.totals || { keHoach: 0, hienCo: 0, caoNgay: 0, vang: 0, thieu: 0, choang: 0 };
+    const tapping = report.tappingRows || [];
+    const other = report.otherTasks || [];
+
+    let tappingRowsHtml = tapping.map(row => {
+      const kh = parseInt(row.keHoach, 10) || 0;
+      const hc = parseInt(row.hienCo, 10) || 0;
+      const cn = parseInt(row.caoNgay, 10) || 0;
+      const ch = parseInt(row.choang, 10) || 0;
+      const v = cn - hc;
+      const t = hc - kh;
+      return `
+        <tr class="border-b border-slate-200 text-center">
+          <td class="p-2 font-bold">${row.to}</td>
+          <td class="p-2">${row.phien || 'A'}</td>
+          <td class="p-2">${row.nhipDo || 'D3'}</td>
+          <td class="p-2">${kh}</td>
+          <td class="p-2">${hc}</td>
+          <td class="p-2 font-bold text-emerald-700">${cn}</td>
+          <td class="p-2 font-bold ${v < 0 ? 'text-rose-600' : ''}">${v}</td>
+          <td class="p-2 font-bold ${t < 0 ? 'text-amber-600' : ''}">${t}</td>
+          <td class="p-2">${ch}</td>
+          <td class="p-2 text-left">${row.ghiChu || ''}</td>
+        </tr>
+      `;
+    }).join('');
+
+    let otherRowsHtml = other.length > 0 ? other.map((t, i) => `
+      <tr class="border-b border-slate-200">
+        <td class="p-2 text-center">${i + 1}</td>
+        <td class="p-2 font-medium">${t.noiDung || ''}</td>
+        <td class="p-2 text-center">${t.diaDiem || ''}</td>
+        <td class="p-2">${t.lucLuong || ''}</td>
+      </tr>
+    `).join('') : `<tr><td colspan="4" class="p-3 text-center text-slate-400 italic">Không có công tác khác</td></tr>`;
+
+    this.adminModalReportContent.innerHTML = `
+      <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 flex flex-wrap justify-between items-center text-xs">
+        <div>Đội: <b class="text-slate-800">${report.teamId}</b> • Người lập: <b class="text-slate-800">${report.reporter || 'Đội trưởng'}</b></div>
+        <div>Đồng bộ: <b>${this.formatDateTimeVN(report.syncedAt || report.updatedAt)}</b></div>
+      </div>
+
+      <div>
+        <h4 class="font-bold text-xs uppercase text-slate-600 mb-2">1. Bảng Lao Động Cạo Mủ</h4>
+        <div class="table-responsive">
+          <table class="w-full text-xs text-left border-collapse border border-slate-200">
+            <thead class="bg-slate-100 font-bold text-center">
+              <tr>
+                <th class="p-2 border">Tổ</th>
+                <th class="p-2 border">Phiên</th>
+                <th class="p-2 border">Nhịp độ</th>
+                <th class="p-2 border">Kế hoạch</th>
+                <th class="p-2 border">Hiện có</th>
+                <th class="p-2 border">Cạo/ngày</th>
+                <th class="p-2 border text-rose-600">Vắng</th>
+                <th class="p-2 border text-amber-600">Thiếu</th>
+                <th class="p-2 border">Choàng</th>
+                <th class="p-2 border text-left">Ghi chú</th>
+              </tr>
+            </thead>
+            <tbody>${tappingRowsHtml}</tbody>
+            <tfoot class="bg-emerald-50 font-bold text-center border-t-2 border-emerald-600">
+              <tr>
+                <td colspan="3" class="p-2 border text-center">CỘNG ĐỘI</td>
+                <td class="p-2 border">${tot.keHoach}</td>
+                <td class="p-2 border">${tot.hienCo}</td>
+                <td class="p-2 border text-emerald-700">${tot.caoNgay}</td>
+                <td class="p-2 border text-rose-600">${tot.vang}</td>
+                <td class="p-2 border text-amber-600">${tot.thieu}</td>
+                <td class="p-2 border">${tot.choang}</td>
+                <td class="p-2 border"></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
+      <div>
+        <h4 class="font-bold text-xs uppercase text-slate-600 mb-2">2. Bảng Công Tác Khác</h4>
+        <div class="table-responsive">
+          <table class="w-full text-xs text-left border-collapse border border-slate-200">
+            <thead class="bg-slate-100 font-bold text-center">
+              <tr>
+                <th class="p-2 border w-12">STT</th>
+                <th class="p-2 border">Nội dung công việc</th>
+                <th class="p-2 border w-36">Địa điểm</th>
+                <th class="p-2 border">Lực lượng thực hiện</th>
+              </tr>
+            </thead>
+            <tbody>${otherRowsHtml}</tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  closeAdminViewReportModal() {
+    if (this.modalAdminViewReport) {
+      this.modalAdminViewReport.classList.add('hidden');
+      try {
+        if (history.state && history.state.modal === 'admin_report') {
+          this._ignoreNextPopstate = true;
+          history.back();
+        }
+      } catch (e) {}
+    }
+  }
+}
+
+// Khởi tạo ứng dụng khi DOM sẵn sàng
+document.addEventListener('DOMContentLoaded', () => {
+  window.app = new AppController();
+});

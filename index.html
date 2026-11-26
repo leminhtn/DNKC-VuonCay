@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Vườn Cây - Báo Cáo Sản Xuất Hàng Ngày</title>
+  
+  <!-- PWA Manifest & App Icons -->
+  <link rel="manifest" href="manifest.json?v=21.0">
+  <meta name="theme-color" content="#015322">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Vườn Cây">
+  <link rel="icon" type="image/png" href="icon-192.png?v=21.0">
+  <link rel="apple-touch-icon" href="icon-192.png?v=21.0">
+
+  <!-- Tailwind CSS & FontAwesome -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <!-- SheetJS & html2canvas -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+  <!-- Firebase SDK Compat -->
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', sans-serif;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+    input[type=number]::-webkit-inner-spin-button, 
+    input[type=number]::-webkit-outer-spin-button { 
+      -webkit-appearance: none; 
+      margin: 0; 
+    }
+    .scrollbar-none::-webkit-scrollbar {
+      display: none;
+    }
+    .scrollbar-none {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .table-responsive {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .table-sticky th {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased min-h-screen flex flex-col selection:bg-emerald-500 selection:text-white">
+
+  <!-- ==================== BANNER ĐỒNG BỘ & TRẠNG THÁI MẠNG ==================== -->
+  <div id="offline-indicator" class="hidden bg-amber-500 text-white text-xs font-semibold py-1.5 px-4 text-center sticky top-0 z-50 shadow transition-all duration-300">
+    <div class="flex items-center justify-center space-x-2">
+      <i class="fa-solid fa-wifi-slash"></i>
+      <span>Đang chạy chế độ Offline (Ngoại tuyến). Dữ liệu được lưu an toàn trên máy và sẽ tự động đồng bộ khi có mạng.</span>
+    </div>
+  </div>
+
+  <div id="syncing-indicator" class="hidden bg-emerald-600 text-white text-xs font-semibold py-1.5 px-4 text-center sticky top-0 z-50 shadow">
+    <div class="flex items-center justify-center space-x-2">
+      <i class="fa-solid fa-rotate fa-spin"></i>
+      <span id="syncing-text">Đang đồng bộ dữ liệu lên đám mây Firebase...</span>
+    </div>
+  </div>
+
+
+  <!-- ==================== MÀN HÌNH 1: ĐĂNG NHẬP (DEFAULT) ==================== -->
+  <div id="screen-login" class="flex-1 flex items-center justify-center p-4 bg-gradient-to-b from-emerald-50/70 via-slate-100 to-emerald-50/40">
+    <div class="bg-white rounded-[28px] shadow-[0_20px_60px_-15px_rgba(6,86,41,0.3)] border border-emerald-100 w-full max-w-md overflow-hidden transition-all duration-300">
+      <!-- Header Login -->
+      <div class="bg-[#015322] text-white p-6 pt-7 text-center relative">
+        <div class="w-24 h-24 mx-auto mb-3.5 rounded-3xl overflow-hidden shadow-2xl ring-4 ring-white/25 flex items-center justify-center bg-[#015322]">
+          <img src="icon-192.png?v=21.0" alt="Vườn Cây" class="w-full h-full object-contain">
+        </div>
+        <h1 class="text-xs uppercase tracking-widest text-emerald-200 font-semibold mb-1">CÔNG TY TNHH PTCS ĐỒNG NAI KRATIE</h1>
+        <h2 class="text-2xl font-extrabold text-white tracking-wide drop-shadow-sm">VƯỜN CÂY</h2>
+        <p class="text-xs text-emerald-100/90 mt-1">Báo Cáo Sản Xuất Hàng Ngày</p>
+      </div>
+
+      <!-- Form đăng nhập -->
+      <form id="form-login" class="p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Đội Sản Xuất <span class="text-red-500">*</span></label>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+              <i class="fa-solid fa-users"></i>
+            </span>
+            <select id="login-team" required class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition outline-none">
+              <option value="Đội 01">Đội Sản Xuất 01</option>
+              <option value="Đội 02" selected>Đội Sản Xuất 02</option>
+              <option value="Đội 03">Đội Sản Xuất 03</option>
+              <option value="ADMIN" class="font-bold text-emerald-700">Admin</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Họ tên người lập / Đội trưởng <span class="text-red-500">*</span></label>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+              <i class="fa-solid fa-user"></i>
+            </span>
+            <input type="text" id="login-fullname" required placeholder="Ví dụ: Nguyễn Văn A" value="Đội trưởng Đội 02"
+              class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition outline-none">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Mật mã / Mã PIN ca trực</label>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400 pointer-events-none">
+              <i class="fa-solid fa-lock"></i>
+            </span>
+            <input type="password" id="login-password" placeholder="Nhập mã PIN hoặc mật khẩu (Mặc định: 123456)" value="123456"
+              class="w-full pl-10 pr-12 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition outline-none">
+            <button type="button" id="btn-toggle-password" title="Ẩn/Hiện mật khẩu" 
+              class="absolute inset-y-0 right-0 z-20 flex items-center pr-3.5 pl-3 text-slate-400 hover:text-emerald-600 active:scale-90 focus:outline-none transition cursor-pointer">
+              <i class="fa-solid fa-eye-slash text-base pointer-events-none" id="icon-toggle-password"></i>
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1">Hỗ trợ đăng nhập offline khi ngoài vườn cây không có sóng điện thoại.</p>
+        </div>
+
+        <div class="flex items-center justify-between text-xs text-slate-600 pt-1">
+          <label class="flex items-center space-x-2 cursor-pointer select-none">
+            <input type="checkbox" id="login-remember" checked class="w-4 h-4 text-emerald-600 rounded focus:ring-emerald-500">
+            <span>Ghi nhớ đăng nhập trên máy này</span>
+          </label>
+        </div>
+
+        <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg shadow-emerald-600/30 active:scale-98 transition flex items-center justify-center space-x-2">
+          <span>ĐĂNG NHẬP VÀO NHẬP LIỆU</span>
+          <i class="fa-solid fa-arrow-right"></i>
+        </button>
+
+        <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+          <span class="text-xs text-slate-400 flex items-center gap-1">
+            <i class="fa-solid fa-shield-halved text-emerald-600"></i> Chuẩn Offline PWA
+          </span>
+          <button type="button" id="btn-toggle-admin-login" class="text-xs text-emerald-700 hover:text-emerald-900 font-bold hover:underline flex items-center gap-1 transition">
+            <i class="fa-solid fa-user-shield"></i> Đăng nhập Admin
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+
+  <!-- ==================== MÀN HÌNH 2: NHẬP DỮ LIỆU BÁO CÁO (ĐỘI) ==================== -->
+  <div id="screen-app" class="hidden flex-1 flex flex-col pb-24 md:pb-8">
+    <!-- Header ứng dụng -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+      <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center space-x-2.5 sm:space-x-3">
+          <div class="w-11 h-11 rounded-2xl overflow-hidden shadow-md ring-2 ring-emerald-500/30 bg-[#015322] flex items-center justify-center shrink-0">
+            <img src="icon-192.png?v=21.0" alt="DNKC" class="w-full h-full object-contain">
+          </div>
+          <div>
+            <div class="text-[11px] font-semibold text-emerald-800 uppercase tracking-wider">CÔNG TY TNHH PTCS ĐỒNG NAI KRATIE</div>
+            <div class="flex items-center space-x-2">
+              <span id="current-team-badge" class="font-bold text-slate-800 text-sm sm:text-base">ĐỘI SẢN XUẤT: 02</span>
+              <span class="text-slate-300">|</span>
+              <span id="current-user-name" class="text-xs text-slate-500 font-medium truncate max-w-[140px] sm:max-w-none">Đội trưởng Đội 02</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Các nút thao tác Header -->
+        <div class="flex items-center space-x-1.5 sm:space-x-2">
+          <button id="btn-history" class="bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 px-2.5 py-2 rounded-lg text-xs font-bold flex items-center space-x-1 transition shadow-sm">
+            <i class="fa-solid fa-clock-rotate-left text-amber-600"></i>
+            <span>Lịch Sử</span>
+          </button>
+          <button id="btn-export-excel" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 px-2.5 py-2 rounded-lg text-xs font-semibold flex items-center space-x-1 transition">
+            <i class="fa-solid fa-file-excel text-emerald-600"></i>
+            <span class="hidden sm:inline">Xuất Excel</span>
+            <span class="sm:hidden">Excel</span>
+          </button>
+          <button id="btn-export-image" class="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-300 px-2.5 py-2 rounded-lg text-xs font-semibold flex items-center space-x-1 transition">
+            <i class="fa-solid fa-image text-blue-600"></i>
+            <span>Xuất Ảnh</span>
+          </button>
+          <button id="btn-logout" title="Đăng xuất" class="bg-red-50 hover:bg-red-100 text-red-600 p-2 rounded-lg text-xs transition">
+            <i class="fa-solid fa-right-from-bracket"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Banner cảnh báo đang xem lại lịch sử cũ -->
+    <div id="banner-viewing-history" class="hidden bg-amber-500 text-white px-4 py-2.5 flex items-center justify-between shadow-md sticky top-[61px] z-20">
+      <div class="flex items-center space-x-2 text-xs sm:text-sm font-semibold">
+        <i class="fa-solid fa-clock-rotate-left text-base"></i>
+        <span>ĐANG XEM LẠI BÁO CÁO CŨ: <b id="history-viewing-date" class="underline"></b></span>
+      </div>
+      <button id="btn-return-today" type="button" class="bg-white hover:bg-slate-100 text-amber-900 font-bold px-3 py-1.5 rounded-lg text-xs shadow transition flex items-center gap-1.5 active:scale-95">
+        <i class="fa-solid fa-arrow-left"></i> Trở về hôm nay
+      </button>
+    </div>
+
+    <!-- Main Content Form -->
+    <main class="max-w-7xl mx-auto px-4 py-4 w-full flex-1">
+      <!-- Thanh chọn ngày & thao tác nhanh -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 mb-4 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center space-x-3">
+          <label class="text-xs font-bold text-slate-600 uppercase flex items-center gap-1.5">
+            <i class="fa-regular fa-calendar-days text-emerald-600 text-base"></i>
+            <span>Ngày Báo Cáo:</span>
+          </label>
+          <input type="date" id="report-date" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm font-bold text-slate-800 bg-slate-50 focus:ring-2 focus:ring-emerald-500 focus:bg-white outline-none">
+          <button id="btn-today" class="text-xs bg-slate-200 hover:bg-slate-300 px-2 py-1 rounded font-medium text-slate-700">Hôm nay</button>
+        </div>
+
+        <div class="flex items-center space-x-2">
+          <span id="save-status-indicator" class="text-xs font-medium text-slate-500 flex items-center gap-1">
+            <i class="fa-solid fa-circle-check text-emerald-500"></i> Sẵn sàng nhập
+          </span>
+          <button id="btn-save-report" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold px-4 py-2 rounded-lg text-xs sm:text-sm shadow-md shadow-emerald-600/30 flex items-center space-x-1.5 transition">
+            <i class="fa-solid fa-floppy-disk"></i>
+            <span>LƯU BÁO CÁO</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- BẢNG 1: TỔ CẠO MỦ (Nhập liệu trực tiếp như Excel) -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mb-6">
+        <div class="p-3 bg-slate-800 text-white flex items-center justify-between">
+          <h2 class="font-bold text-sm flex items-center gap-2">
+            <i class="fa-solid fa-tree text-emerald-400"></i>
+            <span>BẢNG THEO DÕI LAO ĐỘNG CẠO MỦ</span>
+          </h2>
+          <button id="btn-add-team-row" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-2.5 py-1 rounded-md font-bold flex items-center gap-1 transition">
+            <i class="fa-solid fa-plus"></i> Thêm Tổ
+          </button>
+        </div>
+
+        <div class="table-responsive">
+          <table class="w-full text-xs sm:text-sm text-left border-collapse" id="tapping-table">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 text-center">
+                <th class="p-2 border-r border-slate-200 w-12">Tổ</th>
+                <th class="p-2 border-r border-slate-200 w-16">Phiên</th>
+                <th class="p-2 border-r border-slate-200 w-16">Nhịp Độ</th>
+                <th class="p-2 border-r border-slate-200 w-20">Kế Hoạch</th>
+                <th class="p-2 border-r border-slate-200 w-20">Hiện Có</th>
+                <th class="p-2 border-r border-slate-200 w-20">Cạo/Ngày</th>
+                <th class="p-2 border-r border-slate-200 w-16 text-rose-600">Vắng</th>
+                <th class="p-2 border-r border-slate-200 w-16 text-amber-600">Thiếu</th>
+                <th class="p-2 border-r border-slate-200 w-20">Choàng</th>
+                <th class="p-2 border-r border-slate-200 min-w-[140px] text-left pl-3">Ghi Chú</th>
+                <th class="p-2 w-12 text-center">Xóa</th>
+              </tr>
+            </thead>
+            <tbody id="tapping-rows-container">
+              <!-- Render động từ app.js -->
+            </tbody>
+            <tfoot>
+              <!-- Hàng Tổng Cộng: Tự động tính toán theo công thức Excel -->
+              <tr class="bg-emerald-50 text-emerald-950 font-extrabold border-t-2 border-emerald-600 text-center">
+                <td class="p-2 border-r border-slate-200 text-center uppercase" colspan="3">CỘNG ĐỘI</td>
+                <td id="total-ke-hoach" class="p-2 border-r border-slate-200">0</td>
+                <td id="total-hien-co" class="p-2 border-r border-slate-200">0</td>
+                <td id="total-cao-ngay" class="p-2 border-r border-slate-200 text-emerald-700 font-black text-base">0</td>
+                <td id="total-vang" class="p-2 border-r border-slate-200 text-rose-700 font-black">0</td>
+                <td id="total-thieu" class="p-2 border-r border-slate-200 text-amber-700 font-black">0</td>
+                <td id="total-choang" class="p-2 border-r border-slate-200">0</td>
+                <td class="p-2 border-r border-slate-200"></td>
+                <td class="p-2"></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
+      <!-- BẢNG 2: CÔNG TÁC KHÁC -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mb-8">
+        <div class="p-3 bg-slate-800 text-white flex items-center justify-between">
+          <h2 class="font-bold text-sm flex items-center gap-2">
+            <i class="fa-solid fa-briefcase text-amber-400"></i>
+            <span>CÔNG TÁC KHÁC TRONG NGÀY</span>
+          </h2>
+          <button id="btn-add-other-task" class="bg-amber-500 hover:bg-amber-600 text-slate-900 text-xs px-2.5 py-1 rounded-md font-bold flex items-center gap-1 transition">
+            <i class="fa-solid fa-plus"></i> Thêm Công Việc
+          </button>
+        </div>
+
+        <!-- Gợi ý nhanh các công việc (render động từ cấu hình Admin) -->
+        <div id="quick-tasks-bar" class="p-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-1.5 text-xs">
+          <span class="text-slate-500 font-medium text-[11px] mr-1">Gợi ý nhanh:</span>
+          <!-- Dynamic Quick Tasks from JS -->
+        </div>
+
+        <div class="table-responsive">
+          <table class="w-full text-xs sm:text-sm text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 text-center">
+                <th class="p-2.5 border-r border-slate-200 w-14">STT</th>
+                <th class="p-2.5 border-r border-slate-200 min-w-[200px] text-left pl-4">Nội dung công việc</th>
+                <th class="p-2.5 border-r border-slate-200 w-44">Địa điểm (Lô / Khoảnh)</th>
+                <th class="p-2.5 border-r border-slate-200 min-w-[200px] text-left pl-4">Lực lượng thực hiện</th>
+                <th class="p-2.5 w-12 text-center">Xóa</th>
+              </tr>
+            </thead>
+            <tbody id="other-tasks-container">
+              <!-- Render động từ app.js -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+
+    <!-- Thanh thao tác cố định dưới cùng Mobile -->
+    <div class="fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur border-t border-slate-200 p-2 px-3 z-30 flex sm:hidden items-center justify-between shadow-lg">
+      <div class="text-xs shrink-0">
+        <span class="text-slate-500">Cạo: </span>
+        <b id="mobile-total-cao" class="text-emerald-700 text-xs">0</b>
+      </div>
+
+      <div class="flex items-center space-x-1.5">
+        <button id="btn-mobile-history" type="button" class="bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold px-2.5 py-2 rounded-xl text-xs flex items-center gap-1 active:scale-95 transition border border-amber-300">
+          <i class="fa-solid fa-clock-rotate-left text-amber-600"></i>
+          <span>Lịch Sử</span>
+        </button>
+        <button id="btn-mobile-image" type="button" class="bg-blue-100 hover:bg-blue-200 text-blue-800 font-bold px-2 py-2 rounded-xl text-xs flex items-center gap-1 active:scale-95 transition">
+          <i class="fa-solid fa-image"></i>
+          <span>Ảnh</span>
+        </button>
+        <button id="btn-mobile-excel" type="button" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold px-2 py-2 rounded-xl text-xs flex items-center gap-1 active:scale-95 transition">
+          <i class="fa-solid fa-file-excel"></i>
+          <span>Excel</span>
+        </button>
+        <button id="btn-mobile-save" type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-2 rounded-xl text-xs flex items-center gap-1 shadow-md shadow-emerald-600/30 active:scale-95 transition">
+          <i class="fa-solid fa-floppy-disk"></i>
+          <span>Lưu</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ==================== MÀN HÌNH 3: TRANG QUẢN TRỊ ADMIN ==================== -->
+  <div id="screen-admin" class="hidden flex-1 flex flex-col pb-16 bg-slate-100 min-h-screen">
+    <!-- Header Admin -->
+    <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
+      <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center space-x-3">
+          <div class="w-11 h-11 rounded-2xl overflow-hidden shadow-lg ring-2 ring-emerald-400/50 bg-[#015322] flex items-center justify-center shrink-0">
+            <img src="icon-192.png?v=21.0" alt="DNKC" class="w-full h-full object-contain">
+          </div>
+          <div>
+            <div class="text-[11px] font-semibold text-emerald-400 uppercase tracking-widest">CÔNG TY TNHH PTCS ĐỒNG NAI KRATIE</div>
+            <h1 class="font-bold text-base sm:text-lg text-white">TRANG QUẢN TRỊ ADMIN - VƯỜN CÂY</h1>
+          </div>
+        </div>
+
+        <div class="flex items-center space-x-2">
+          <span class="bg-slate-800 text-emerald-300 text-xs px-2.5 py-1.5 rounded-lg font-semibold hidden sm:inline-flex items-center gap-1.5 border border-slate-700">
+            <i class="fa-solid fa-circle-check text-emerald-400"></i> Quản Trị Viên
+          </span>
+          <div class="flex items-center bg-slate-800 rounded-lg border border-slate-700 p-0.5 shadow">
+            <select id="admin-switch-team-select" title="Chọn đội cần xem biểu mẫu" class="bg-transparent text-emerald-300 text-xs font-bold px-2 py-1 outline-none cursor-pointer">
+              <option value="Đội 01" class="bg-slate-800 text-white">Đội 01</option>
+              <option value="Đội 02" class="bg-slate-800 text-white" selected>Đội 02</option>
+              <option value="Đội 03" class="bg-slate-800 text-white">Đội 03</option>
+            </select>
+            <button id="btn-admin-switch-client" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-2.5 py-1.5 rounded-md transition flex items-center gap-1.5">
+              <i class="fa-solid fa-file-pen"></i> <span class="hidden sm:inline">Vào biểu mẫu Đội</span><span class="sm:hidden">Biểu mẫu</span>
+            </button>
+          </div>
+          <button id="btn-admin-logout" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 shadow">
+            <i class="fa-solid fa-right-from-bracket"></i> Đăng xuất
+          </button>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <div class="bg-slate-800 border-t border-slate-700">
+        <div class="max-w-7xl mx-auto px-2 flex overflow-x-auto space-x-1 py-1.5 text-xs font-semibold scrollbar-none">
+          <button data-tab="dashboard" class="admin-tab-btn active px-3.5 py-2 rounded-lg bg-emerald-600 text-white flex items-center gap-1.5 whitespace-nowrap transition">
+            <i class="fa-solid fa-chart-pie"></i> Theo Dõi Trực Quan
+          </button>
+          <button data-tab="accounts" class="admin-tab-btn px-3.5 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-700 flex items-center gap-1.5 whitespace-nowrap transition">
+            <i class="fa-solid fa-users-gear"></i> Tài Khoản & Mật Khẩu
+          </button>
+          <button data-tab="logs" class="admin-tab-btn px-3.5 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-700 flex items-center gap-1.5 whitespace-nowrap transition">
+            <i class="fa-solid fa-clock-rotate-left"></i> Lịch Sử & Audit Log
+          </button>
+          <button data-tab="quicktasks" class="admin-tab-btn px-3.5 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-700 flex items-center gap-1.5 whitespace-nowrap transition">
+            <i class="fa-solid fa-wand-magic-sparkles"></i> Cấu Hình Gợi Ý Nhanh
+          </button>
+          <button data-tab="excel" class="admin-tab-btn px-3.5 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-700 flex items-center gap-1.5 whitespace-nowrap transition">
+            <i class="fa-solid fa-file-excel"></i> Xuất Excel Nâng Cao
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Admin Panes Container -->
+    <main class="max-w-7xl mx-auto px-4 py-6 w-full flex-1">
+
+      <!-- TAB 1: THEO DÕI TRỰC QUAN (DASHBOARD) -->
+      <section id="pane-admin-dashboard" class="admin-tab-pane space-y-6">
+        <!-- Thanh chọn ngày & Lọc -->
+        <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
+          <div class="flex items-center space-x-3">
+            <label class="text-xs font-bold text-slate-600 uppercase flex items-center gap-1.5">
+              <i class="fa-regular fa-calendar-check text-emerald-600 text-base"></i>
+              <span>Ngày Xem Báo Cáo:</span>
+            </label>
+            <input type="date" id="admin-dash-date" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm font-bold text-slate-800 bg-slate-50 focus:ring-2 focus:ring-emerald-500 outline-none">
+            <button id="btn-admin-dash-today" class="text-xs bg-slate-200 hover:bg-slate-300 px-2.5 py-1.5 rounded-lg font-semibold text-slate-700 transition">Hôm nay</button>
+          </div>
+          <button id="btn-admin-dash-refresh" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition">
+            <i class="fa-solid fa-arrows-rotate"></i> Làm mới dữ liệu
+          </button>
+        </div>
+
+        <!-- Metric Summary Cards -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+          <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex items-center gap-3">
+            <div class="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-lg shrink-0">
+              <i class="fa-solid fa-list-check"></i>
+            </div>
+            <div>
+              <div class="text-[11px] font-semibold text-slate-400 uppercase">Tiến Độ Nộp</div>
+              <div id="admin-stat-progress" class="text-lg font-black text-slate-800">0/3 Đội</div>
+            </div>
+          </div>
+
+          <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex items-center gap-3">
+            <div class="w-11 h-11 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center text-lg shrink-0">
+              <i class="fa-solid fa-users"></i>
+            </div>
+            <div>
+              <div class="text-[11px] font-semibold text-slate-400 uppercase">Tổng Cạo/Ngày</div>
+              <div id="admin-stat-cao" class="text-lg font-black text-slate-800">0 người</div>
+            </div>
+          </div>
+
+          <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex items-center gap-3">
+            <div class="w-11 h-11 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center text-lg shrink-0">
+              <i class="fa-solid fa-user-xmark"></i>
+            </div>
+            <div>
+              <div class="text-[11px] font-semibold text-slate-400 uppercase">Tổng Vắng</div>
+              <div id="admin-stat-vang" class="text-lg font-black text-rose-600">0</div>
+            </div>
+          </div>
+
+          <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex items-center gap-3">
+            <div class="w-11 h-11 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center text-lg shrink-0">
+              <i class="fa-solid fa-user-minus"></i>
+            </div>
+            <div>
+              <div class="text-[11px] font-semibold text-slate-400 uppercase">Tổng Thiếu</div>
+              <div id="admin-stat-thieu" class="text-lg font-black text-amber-600">0</div>
+            </div>
+          </div>
+
+          <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex items-center gap-3 col-span-2 sm:col-span-1">
+            <div class="w-11 h-11 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center text-lg shrink-0">
+              <i class="fa-solid fa-bolt"></i>
+            </div>
+            <div>
+              <div class="text-[11px] font-semibold text-slate-400 uppercase">Tổng Choàng</div>
+              <div id="admin-stat-choang" class="text-lg font-black text-purple-700">0 người</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Danh sách trạng thái 3 Đội Sản Xuất -->
+        <div>
+          <h2 class="text-sm font-bold text-slate-700 uppercase tracking-wider mb-3 flex items-center gap-2">
+            <i class="fa-solid fa-building-flag text-emerald-600"></i>
+            <span>Tình hình báo cáo chi tiết các Đội</span>
+          </h2>
+          <div id="admin-teams-cards" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <!-- Render từ JS -->
+          </div>
+        </div>
+      </section>
+
+
+      <!-- TAB 2: QUẢN LÝ TÀI KHOẢN & MẬT KHẨU -->
+      <section id="pane-admin-accounts" class="admin-tab-pane hidden space-y-6">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="bg-slate-50 p-4 border-b border-slate-200 flex items-center justify-between">
+            <div>
+              <h3 class="font-bold text-sm text-slate-800">Danh Sách Tài Khoản & Mật Khẩu Các Đội</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Mật khẩu mặc định của mỗi đội: <b>123456</b>. Admin có thể thay đổi tên hoặc mật khẩu tại đây.</p>
+            </div>
+            <button id="btn-save-all-accounts" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg transition flex items-center gap-1.5 shadow">
+              <i class="fa-solid fa-floppy-disk"></i> Lưu Thay Đổi
+            </button>
+          </div>
+
+          <div class="p-4 overflow-x-auto">
+            <table class="w-full text-xs sm:text-sm text-left">
+              <thead>
+                <tr class="text-slate-400 uppercase text-[11px] border-b border-slate-200">
+                  <th class="pb-3 font-semibold">Đội Sản Xuất</th>
+                  <th class="pb-3 font-semibold">Tên Đội Trưởng Mặc Định</th>
+                  <th class="pb-3 font-semibold">Mật Khẩu / Mã PIN Ca Trực</th>
+                  <th class="pb-3 font-semibold text-center">Trạng Thái</th>
+                </tr>
+              </thead>
+              <tbody id="admin-accounts-tbody" class="divide-y divide-slate-100">
+                <!-- Render từ JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Khối Đổi Mật Khẩu Admin -->
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 max-w-lg">
+          <h3 class="font-bold text-sm text-slate-800 mb-2 flex items-center gap-2">
+            <i class="fa-solid fa-key text-emerald-600"></i>
+            <span>Đổi Mật Khẩu Quản Trị Viên (Admin)</span>
+          </h3>
+          <p class="text-xs text-slate-500 mb-4">Nhập mật khẩu hiện tại và mật khẩu mới để cập nhật bảo mật tài khoản Admin.</p>
+          <form id="form-change-admin-pwd" class="space-y-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Mật khẩu Admin hiện tại</label>
+              <div class="relative flex items-center">
+                <input type="password" id="input-admin-cur-pwd" required placeholder="Nhập mật khẩu hiện tại" class="w-full p-2.5 pr-10 bg-slate-50 border border-slate-300 rounded-lg text-xs outline-none focus:ring-2 focus:ring-emerald-500 font-medium">
+                <button type="button" id="btn-toggle-admin-cur-pwd" title="Ẩn/Hiện mật khẩu" class="absolute inset-y-0 right-0 z-20 flex items-center pr-3 pl-2 text-slate-400 hover:text-emerald-600 active:scale-95 focus:outline-none cursor-pointer">
+                  <i class="fa-solid fa-eye-slash text-sm" id="icon-toggle-admin-cur-pwd"></i>
+                </button>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Mật khẩu Admin mới</label>
+              <div class="relative flex items-center">
+                <input type="password" id="input-admin-new-pwd" required placeholder="Nhập mật khẩu mới" class="w-full p-2.5 pr-10 bg-slate-50 border border-slate-300 rounded-lg text-xs outline-none focus:ring-2 focus:ring-emerald-500 font-medium">
+                <button type="button" id="btn-toggle-admin-new-pwd" title="Ẩn/Hiện mật khẩu" class="absolute inset-y-0 right-0 z-20 flex items-center pr-3 pl-2 text-slate-400 hover:text-emerald-600 active:scale-95 focus:outline-none cursor-pointer">
+                  <i class="fa-solid fa-eye-slash text-sm" id="icon-toggle-admin-new-pwd"></i>
+                </button>
+              </div>
+            </div>
+            <button type="submit" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold px-4 py-2 rounded-lg transition">
+              Cập Nhật Mật Khẩu Admin
+            </button>
+          </form>
+        </div>
+      </section>
+
+
+      <!-- TAB 3: LỊCH SỬ & AUDIT LOG -->
+      <section id="pane-admin-logs" class="admin-tab-pane hidden space-y-4">
+        <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center space-x-2">
+            <label class="text-xs font-bold text-slate-600 uppercase">Lọc theo Đội:</label>
+            <select id="admin-filter-log-team" class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-semibold outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="ALL">Tất cả các đội</option>
+              <option value="Đội 01">Đội 01</option>
+              <option value="Đội 02">Đội 02</option>
+              <option value="Đội 03">Đội 03</option>
+              <option value="ADMIN">Admin</option>
+            </select>
+          </div>
+          <button id="btn-clear-admin-logs" class="text-rose-600 hover:text-rose-800 text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-rose-50 transition flex items-center gap-1">
+            <i class="fa-solid fa-trash-can"></i> Xóa lịch sử log
+          </button>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="p-4 max-h-[600px] overflow-y-auto">
+            <table class="w-full text-xs text-left">
+              <thead>
+                <tr class="text-slate-400 uppercase text-[11px] border-b border-slate-200">
+                  <th class="pb-2.5 font-semibold">Thời gian</th>
+                  <th class="pb-2.5 font-semibold">Đội</th>
+                  <th class="pb-2.5 font-semibold">Người thực hiện</th>
+                  <th class="pb-2.5 font-semibold">Hoạt động</th>
+                </tr>
+              </thead>
+              <tbody id="admin-logs-tbody" class="divide-y divide-slate-100">
+                <!-- Render từ JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+
+      <!-- TAB 4: CẤU HÌNH GỢI Ý NHANH -->
+      <section id="pane-admin-quicktasks" class="admin-tab-pane hidden space-y-6">
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+          <h3 class="font-bold text-sm text-slate-800 mb-1 flex items-center gap-2">
+            <i class="fa-solid fa-wand-magic-sparkles text-amber-500"></i>
+            <span>Thêm Mới Công Việc Gợi Ý Nhanh</span>
+          </h3>
+          <p class="text-xs text-slate-500 mb-4">Các gợi ý nhanh này sẽ hiển thị trên biểu mẫu nhập của các đội để đội trưởng bấm chọn nhanh chỉ trong 1 chạm.</p>
+          
+          <form id="form-add-quick-task" class="flex flex-wrap gap-2">
+            <input type="text" id="input-new-quick-task" required placeholder="Ví dụ: Vét máng cạo, Kiểm tra thuốc cỏ..." 
+              class="flex-1 min-w-[240px] p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-xs outline-none focus:ring-2 focus:ring-emerald-500">
+            <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-4 py-2.5 rounded-lg shadow transition flex items-center gap-1.5">
+              <i class="fa-solid fa-plus"></i> Thêm Gợi Ý
+            </button>
+          </form>
+        </div>
+
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-bold text-sm text-slate-800">Danh Sách Gợi Ý Đang Áp Dụng</h3>
+            <button id="btn-reset-default-quicktasks" class="text-slate-500 hover:text-slate-800 text-xs font-semibold flex items-center gap-1">
+              <i class="fa-solid fa-arrow-rotate-left"></i> Khôi phục mặc định
+            </button>
+          </div>
+
+          <div id="admin-quick-tasks-list" class="flex flex-wrap gap-2">
+            <!-- Render danh sách tags từ JS -->
+          </div>
+        </div>
+      </section>
+
+
+      <!-- TAB 5: XUẤT EXCEL NÂNG CAO -->
+      <section id="pane-admin-excel" class="admin-tab-pane hidden space-y-6">
+        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 max-w-2xl">
+          <h3 class="font-bold text-base text-slate-800 mb-1 flex items-center gap-2">
+            <i class="fa-solid fa-file-excel text-emerald-600 text-lg"></i>
+            <span>Xuất Báo Cáo Excel Tổng Hợp Nhiều Đội / Nhiều Ngày</span>
+          </h3>
+          <p class="text-xs text-slate-500 mb-5">Hệ thống sẽ tự động tổng hợp toàn bộ số liệu cạo mủ và công tác khác xuất thành file Excel chuẩn của Công ty TNHH PTCS Đồng Nai Kratie.</p>
+
+          <form id="form-admin-export-excel" class="space-y-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Chọn Đội Sản Xuất:</label>
+              <select id="admin-excel-team" class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold outline-none focus:ring-2 focus:ring-emerald-500">
+                <option value="ALL">Tất cả các đội (Tổng hợp toàn công ty)</option>
+                <option value="Đội 01">Đội Sản Xuất 01</option>
+                <option value="Đội 02">Đội Sản Xuất 02</option>
+                <option value="Đội 03">Đội Sản Xuất 03</option>
+              </select>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Từ ngày:</label>
+                <input type="date" id="admin-excel-from-date" required class="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold outline-none focus:ring-2 focus:ring-emerald-500">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Đến ngày:</label>
+                <input type="date" id="admin-excel-to-date" required class="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold outline-none focus:ring-2 focus:ring-emerald-500">
+              </div>
+            </div>
+
+            <div class="pt-2">
+              <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2 transition active:scale-98">
+                <i class="fa-solid fa-file-arrow-down text-base"></i>
+                <span>TẢI XUỐNG FILE EXCEL BÁO CÁO TỔNG HỢP</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+
+  <!-- ==================== MODAL ADMIN: XEM CHI TIẾT BÁO CÁO ĐỘI ==================== -->
+  <div id="modal-admin-view-report" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-3 sm:p-4 backdrop-blur-sm">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="bg-slate-900 text-white p-3.5 sm:p-4 flex items-center justify-between">
+        <h3 id="admin-modal-report-title" class="font-bold text-sm sm:text-base flex items-center gap-2">
+          <i class="fa-solid fa-file-lines text-emerald-400"></i>
+          <span>Chi Tiết Báo Cáo</span>
+        </h3>
+        <button id="btn-close-admin-report-modal" class="text-slate-400 hover:text-white text-lg p-1"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="p-4 flex-1 overflow-y-auto space-y-4" id="admin-modal-report-content">
+        <!-- Render từ JS -->
+      </div>
+
+      <div class="p-3 bg-slate-100 border-t border-slate-200 flex justify-end">
+        <button id="btn-close-admin-report-modal-2" class="bg-slate-300 hover:bg-slate-400 text-slate-800 font-semibold text-xs px-4 py-2 rounded-lg">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ==================== MODAL: LỊCH SỬ BÁO CÁO ==================== -->
+  <div id="modal-history" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-3 sm:p-4 backdrop-blur-sm">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="bg-slate-800 text-white p-3.5 sm:p-4 flex items-center justify-between">
+        <h3 class="font-bold text-sm sm:text-base flex items-center gap-2">
+          <i class="fa-solid fa-clock-rotate-left text-emerald-400"></i>
+          <span>Lịch Sử Báo Cáo Sản Xuất</span>
+        </h3>
+        <button class="modal-close text-slate-400 hover:text-white text-lg p-1"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="p-4 flex-1 overflow-y-auto space-y-3" id="history-list-container">
+        <!-- Render lịch sử các ngày -->
+      </div>
+      <div class="p-3 bg-slate-100 border-t border-slate-200 flex justify-between items-center">
+        <button id="btn-clear-all-history" type="button" class="text-rose-600 hover:text-rose-800 text-xs font-semibold px-2 py-1.5 rounded hover:bg-rose-50 flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-trash-can"></i> Xóa toàn bộ lịch sử
+        </button>
+        <button class="modal-close bg-slate-300 hover:bg-slate-400 text-slate-800 font-semibold text-xs px-4 py-2 rounded-lg">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ==================== MODAL: CÀI ĐẶT FIREBASE ==================== -->
+  <div id="modal-settings" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-3 sm:p-4 backdrop-blur-sm">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="bg-emerald-800 text-white p-3.5 sm:p-4 flex items-center justify-between">
+        <h3 class="font-bold text-sm sm:text-base flex items-center gap-2">
+          <i class="fa-solid fa-cloud text-emerald-300"></i>
+          <span>Cấu Hình Đồng Bộ Firebase Cloud</span>
+        </h3>
+        <button class="modal-close text-emerald-200 hover:text-white text-lg p-1"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="p-6 space-y-4 flex-1 overflow-y-auto text-xs sm:text-sm">
+        <div class="p-3 bg-emerald-50 text-emerald-900 rounded-xl border border-emerald-200 text-xs">
+          <i class="fa-solid fa-circle-info mr-1 text-emerald-600"></i>
+          <b>Chế độ Offline-First:</b> Bạn có thể dùng ứng dụng hoàn toàn độc lập mà không cần mạng. Khi muốn đồng bộ tập trung về công ty, hãy dán cấu hình Firebase Web App của bạn vào đây.
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">API Key</label>
+          <input type="text" id="cfg-apiKey" placeholder="AIzaSy..." class="w-full p-2 border border-slate-300 rounded font-mono text-xs">
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Auth Domain</label>
+          <input type="text" id="cfg-authDomain" placeholder="project-id.firebaseapp.com" class="w-full p-2 border border-slate-300 rounded font-mono text-xs">
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Project ID</label>
+          <input type="text" id="cfg-projectId" placeholder="project-id" class="w-full p-2 border border-slate-300 rounded font-mono text-xs">
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Storage Bucket</label>
+          <input type="text" id="cfg-storageBucket" placeholder="project-id.appspot.com" class="w-full p-2 border border-slate-300 rounded font-mono text-xs">
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">App ID</label>
+          <input type="text" id="cfg-appId" placeholder="1:123456:web:abcd" class="w-full p-2 border border-slate-300 rounded font-mono text-xs">
+        </div>
+      </div>
+
+      <div class="p-4 bg-slate-50 border-t border-slate-200 flex justify-between items-center">
+        <button id="btn-clear-config" class="text-rose-600 hover:text-rose-800 text-xs font-semibold">Xóa cấu hình</button>
+        <div class="space-x-2">
+          <button class="modal-close bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-2 rounded-lg">Hủy</button>
+          <button id="btn-save-config" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2 rounded-lg shadow">Lưu Cấu Hình</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ==================== MODAL: XEM TRƯỚC ẢNH XUẤT ==================== -->
+  <div id="modal-image-preview" class="fixed inset-0 bg-black/75 z-50 hidden flex items-center justify-center p-2 sm:p-6 backdrop-blur-sm">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[95vh] flex flex-col overflow-hidden">
+      <div class="bg-slate-900 text-white p-3.5 sm:p-4 flex items-center justify-between">
+        <h3 class="font-bold text-sm sm:text-base flex items-center gap-2">
+          <i class="fa-solid fa-image text-blue-400"></i>
+          <span>Bản Xem Trước Ảnh Báo Cáo</span>
+        </h3>
+        <button class="modal-close text-slate-400 hover:text-white text-lg p-1"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="p-4 flex-1 overflow-auto bg-slate-200 flex items-center justify-center" id="image-preview-body">
+        <div class="text-center text-slate-500 py-12" id="image-loading-spinner">
+          <i class="fa-solid fa-spinner fa-spin text-3xl mb-2 text-emerald-600"></i>
+          <p class="text-xs font-medium">Đang kết xuất ảnh chất lượng cao (2x DPI)...</p>
+        </div>
+        <img id="image-preview-element" class="hidden max-w-full shadow-lg rounded border border-slate-300 bg-white" alt="Báo cáo sản xuất">
+      </div>
+
+      <div class="p-3 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <div class="text-xs text-slate-500">
+          <i class="fa-solid fa-circle-check text-emerald-600"></i> Định dạng chuẩn nét để gửi Zalo hoặc in ấn.
+        </div>
+        <div class="flex items-center space-x-2">
+          <button id="btn-copy-image-clipboard" class="bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 transition">
+            <i class="fa-solid fa-copy"></i> Sao chép (Zalo)
+          </button>
+          <a id="btn-download-image-file" href="#" download="DNKC_BaoCao.png" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2 rounded-lg flex items-center gap-1.5 transition shadow">
+            <i class="fa-solid fa-download"></i> Tải Về Máy
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ==================== CONTAINER KẾT XUẤT ẢNH CHUẨN IN ẤN (HIDDEN) ==================== -->
+  <div id="print-wrapper" class="fixed -left-[9999px] top-0 overflow-hidden">
+    <div id="print-container" style="width: 820px; background: #ffffff; padding: 24px; font-family: 'Times New Roman', Times, serif; color: #000000; box-sizing: border-box;">
+      <!-- Header Báo Cáo Chuẩn Excel -->
+      <table style="width: 100%; border: none; margin-bottom: 8px;">
+        <tr>
+          <td style="width: 55%; vertical-align: top;">
+            <div style="font-size: 13px; font-weight: bold; text-transform: uppercase;">CÔNG TY TNHH PTCS ĐỒNG NAI KRATIE</div>
+            <div id="cap-team-title" style="font-size: 13px; font-weight: bold; text-transform: uppercase;">ĐỘI SẢN XUẤT: 02</div>
+          </td>
+          <td style="width: 45%; text-align: right; vertical-align: top;">
+            <div style="font-size: 13px; font-style: italic;">Kratie, ngày <span id="cap-day">26</span> tháng <span id="cap-month">11</span> năm <span id="cap-year">2026</span></div>
+          </td>
+        </tr>
+      </table>
+
+      <div style="text-align: center; margin: 10px 0 16px 0;">
+        <div style="font-size: 18px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">BÁO CÁO TÌNH HÌNH SẢN XUẤT HÀNG NGÀY</div>
+        <div style="font-size: 13px; font-style: italic;">Ngày báo cáo: <span id="cap-date-str" style="font-weight: bold;">26/11/2026</span></div>
+      </div>
+
+      <div id="cap-team-name" style="font-size: 15px; font-weight: bold; margin-bottom: 8px; text-transform: uppercase;">ĐỘI SẢN XUẤT: 02</div>
+
+      <!-- Bảng 1: Tổ cạo mủ -->
+      <table style="width: 100%; border-collapse: collapse; border: 1.5px solid #000; margin-bottom: 16px; font-size: 13px;">
+        <thead>
+          <tr style="font-weight: bold; text-align: center;">
+            <th style="border: 1px solid #000; padding: 4px 6px; width: 45px;">Tổ</th>
+            <th style="border: 1px solid #000; padding: 4px 6px; width: 55px;">Phiên</th>
+            <th style="border: 1px solid #000; padding: 4px 6px; width: 65px;">Nhịp độ</th>
+            <th style="border: 1px solid #000; padding: 4px 6px; width: 70px;">Kế hoạch</th>
+            <th style="border: 1px solid #000; padding: 4px 6px; width: 65px;">Hiện có</th>
+            <th style="border: 1px solid #000; padding: 4px 6px; width: 70px;">Cạo/ngày</th>
+            <th style="border: 1px solid #000; padding: 4px 6px; width: 60px;">Vắng</th>
+            <th style="border: 1px solid #000; padding: 4px 6px; width: 60px;">Thiếu</th>
+            <th style="border: 1px solid #000; padding: 4px 6px; width: 65px;">Choàng</th>
+            <th style="border: 1px solid #000; padding: 4px 8px; text-align: left;">Ghi chú</th>
+          </tr>
+        </thead>
+        <tbody id="cap-tapping-tbody">
+          <!-- Render từ JS -->
+        </tbody>
+        <tfoot>
+          <tr style="font-weight: bold; background-color: #f2f2f2;">
+            <td colspan="3" style="border: 1px solid #000; padding: 4px 6px; text-align: center;">CỘNG ĐỘI</td>
+            <td id="cap-total-kh" style="border: 1px solid #000; padding: 4px 6px; text-align: right;">0</td>
+            <td id="cap-total-hc" style="border: 1px solid #000; padding: 4px 6px; text-align: right;">0</td>
+            <td id="cap-total-cn" style="border: 1px solid #000; padding: 4px 6px; text-align: right;">0</td>
+            <td id="cap-total-vang" style="border: 1px solid #000; padding: 4px 6px; text-align: right;">0</td>
+            <td id="cap-total-thieu" style="border: 1px solid #000; padding: 4px 6px; text-align: right;">0</td>
+            <td id="cap-total-choang" style="border: 1px solid #000; padding: 4px 6px; text-align: center;">0</td>
+            <td style="border: 1px solid #000; padding: 4px 6px;"></td>
+          </tr>
+        </tfoot>
+      </table>
+
+      <!-- Bảng 2: Công tác khác -->
+      <div style="font-size: 14px; font-weight: bold; margin-bottom: 6px;">* Công tác khác</div>
+      <table style="width: 100%; border-collapse: collapse; border: 1.5px solid #000; font-size: 13px;">
+        <thead>
+          <tr style="font-weight: bold; text-align: center;">
+            <th style="border: 1px solid #000; padding: 4px 6px; width: 45px;">STT</th>
+            <th style="border: 1px solid #000; padding: 4px 8px; text-align: left;">Nội dung công việc</th>
+            <th style="border: 1px solid #000; padding: 4px 6px; width: 140px; text-align: center;">Địa điểm</th>
+            <th style="border: 1px solid #000; padding: 4px 8px; text-align: left; width: 220px;">Lực lượng thực hiện</th>
+          </tr>
+        </thead>
+        <tbody id="cap-other-tbody">
+          <!-- Render từ JS -->
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+
+  <!-- Toast thông báo -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 space-y-2 pointer-events-none"></div>
+
+  <!-- Script ứng dụng -->
+  <script src="firebase-config.js?v=28.0"></script>
+  <script src="app.js?v=28.0"></script>
+  <script>
+    // Đăng ký Service Worker và tự động cập nhật ngay lập tức khi máy chủ có bản mới
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').then(reg => {
+        reg.update();
+        reg.addEventListener('updatefound', () => {
+          const newWorker = reg.installing;
+          if (newWorker) {
+            newWorker.addEventListener('statechange', () => {
+              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                window.location.reload();
+              }
+            });
+          }
+        });
+      }).catch(err => console.log('ServiceWorker error:', err));
+
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!refreshing) {
+          refreshing = true;
+          window.location.reload();
+        }
+      });
+    }
+  </script>
+</body>
+</html>
