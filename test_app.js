@@ -10,16 +10,16 @@ const appJs = fs.readFileSync('app.js', 'utf8');
 const swJs = fs.readFileSync('sw.js', 'utf8');
 
 // 1. Kiểm tra phiên bản chống cache
-if (!html.includes('app.js?v=28.0') || !html.includes('firebase-config.js?v=28.0')) {
-  console.error('FAIL: Script version query chưa được nâng lên v=28.0');
+if (!html.includes('app.js?v=29.0') || !html.includes('firebase-config.js?v=29.0')) {
+  console.error('FAIL: Script version query chưa được nâng lên v=29.0');
   process.exit(1);
 }
-if (!swJs.includes("CACHE_NAME = 'dnkc-vuon-cay-v35'")) {
-  console.error('FAIL: Service Worker CACHE_NAME chưa được nâng lên v35');
+if (!swJs.includes("CACHE_NAME = 'dnkc-vuon-cay-v36'")) {
+  console.error('FAIL: Service Worker CACHE_NAME chưa được nâng lên v36');
   process.exit(1);
 }
-if (html.includes('admin123') || appJs.includes('Mặc định: admin123') || appJs.includes('mặc định: admin123')) {
-  console.error('FAIL: Vẫn còn hiển thị gợi ý mật khẩu mặc định Admin (admin123)');
+if (html.includes('admin123') || html.includes('value="123456"') || html.includes('Mặc định: 123456') || appJs.includes('Mặc định: admin123') || appJs.includes('Mặc định: 123456')) {
+  console.error('FAIL: Vẫn còn mật khẩu điền sẵn hoặc hiển thị gợi ý mật khẩu mặc định');
   process.exit(1);
 }
 const manifest = fs.readFileSync('manifest.json', 'utf8');
@@ -27,7 +27,7 @@ if (!fs.existsSync('icon-192.png') || !fs.existsSync('icon-512.png') || !html.in
   console.error('FAIL: Thiếu icon hoặc chưa đổi tên sang "Vườn Cây"');
   process.exit(1);
 }
-console.log('PASS 1: Đã nâng cấp version v=28.0, Service Worker v35, xóa sạch cache và dọn dữ liệu test.');
+console.log('PASS 1: Đã nâng cấp version v=29.0, Service Worker v36, xóa toàn bộ mật khẩu điền sẵn & gợi ý mật khẩu mặc định.');
 
 // 2. Kiểm tra tùy chọn đăng nhập Admin trong màn hình Login
 if (!html.includes('value="ADMIN"') || !html.includes('>Admin</option>') || !html.includes('btn-toggle-admin-login') || appJs.includes("'Quản trị viên Admin'")) {

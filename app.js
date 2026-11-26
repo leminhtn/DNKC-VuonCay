@@ -513,10 +513,11 @@ class AppController {
       return;
     }
 
-    // Đăng nhập Đội sản xuất: Kiểm tra mật khẩu ca trực nếu có cài đặt
-    const teamAcc = this.teamAccounts.find(a => a.team === team) || { pin: '123456' };
-    if (password && password !== teamAcc.pin && password !== '123456' && password !== this.adminPassword) {
-      this.showToast(`Mật mã ca trực của ${team} không chính xác (Mặc định: 123456 hoặc liên hệ Admin)`, 'error');
+    // Đăng nhập Đội sản xuất: Bắt buộc nhập đúng mật khẩu của đội (không bỏ trống, không dùng mật khẩu điền sẵn)
+    const teamAcc = this.teamAccounts.find(a => a.team === team);
+    const validTeamPin = teamAcc && teamAcc.pin ? teamAcc.pin : '123456';
+    if (!password || (password !== validTeamPin && password !== this.adminPassword)) {
+      this.showToast(`Mật khẩu của ${team} không chính xác! Vui lòng liên hệ Admin nếu quên mật khẩu.`, 'error');
       return;
     }
 
