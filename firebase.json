@@ -6,6 +6,9 @@
       "test_app.js",
       "*.md",
       "*.log",
+      ".git/**",
+      ".gitignore",
+      ".firebaserc",
       "node_modules/**",
       "**/.*"
     ]
