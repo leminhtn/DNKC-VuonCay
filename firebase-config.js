@@ -268,7 +268,13 @@ class FirebaseSyncManager {
 
   // Tải báo cáo từ Firestore về local nếu có mạng (không đòi hỏi Composite Index)
   async fetchReportsFromFirestore(teamId) {
-    if (!this.isOnline || !this.isInitialized || !this.db) {
+    if (!this.isOnline) {
+      return this.getLocalReports();
+    }
+    if (!this.isInitialized || !this.db) {
+      await this.loadSavedConfigAndInit();
+    }
+    if (!this.isInitialized || !this.db) {
       return this.getLocalReports();
     }
 

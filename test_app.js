@@ -10,12 +10,12 @@ const appJs = fs.readFileSync('app.js', 'utf8');
 const swJs = fs.readFileSync('sw.js', 'utf8');
 
 // 1. Kiểm tra phiên bản chống cache
-if (!html.includes('app.js?v=29.0') || !html.includes('firebase-config.js?v=29.0')) {
-  console.error('FAIL: Script version query chưa được nâng lên v=29.0');
+if (!html.includes('app.js?v=35.0') || !html.includes('firebase-config.js?v=35.0')) {
+  console.error('FAIL: Script version query chưa được nâng lên v=35.0');
   process.exit(1);
 }
-if (!swJs.includes("CACHE_NAME = 'dnkc-vuon-cay-v36'")) {
-  console.error('FAIL: Service Worker CACHE_NAME chưa được nâng lên v36');
+if (!swJs.includes("CACHE_NAME = 'dnkc-vuon-cay-v42'")) {
+  console.error('FAIL: Service Worker CACHE_NAME chưa được nâng lên v42');
   process.exit(1);
 }
 if (html.includes('admin123') || html.includes('value="123456"') || html.includes('Mặc định: 123456') || appJs.includes('Mặc định: admin123') || appJs.includes('Mặc định: 123456')) {
