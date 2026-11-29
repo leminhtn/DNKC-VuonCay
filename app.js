@@ -1354,6 +1354,9 @@ class AppController {
       if (capYear && y) capYear.textContent = y;
 
       // Bảng 1: Cạo mủ
+      const cellBox = (val, align = 'center', px = '6px') =>
+        `<div style="display: flex; align-items: center; justify-content: ${align === 'left' ? 'flex-start' : 'center'}; min-height: 36px; padding: 4px ${px}; line-height: 1.2; text-align: ${align}; box-sizing: border-box;"><span>${val}</span></div>`;
+
       this.capTappingTbody.innerHTML = '';
       this.tappingRows.forEach(r => {
         const kh = parseInt(r.keHoach, 10) || 0;
@@ -1364,18 +1367,17 @@ class AppController {
         const thieu = hc - kh;
 
         const tr = document.createElement('tr');
-        tr.style.height = '36px';
         tr.innerHTML = `
-          <td style="border: 1px solid #000; padding: 8px 6px; text-align: center; vertical-align: middle;">${r.to}</td>
-          <td style="border: 1px solid #000; padding: 8px 6px; text-align: center; vertical-align: middle;">${r.phien}</td>
-          <td style="border: 1px solid #000; padding: 8px 6px; text-align: center; vertical-align: middle;">${r.nhipDo}</td>
-          <td style="border: 1px solid #000; padding: 8px 6px; text-align: center; vertical-align: middle;">${kh}</td>
-          <td style="border: 1px solid #000; padding: 8px 6px; text-align: center; vertical-align: middle;">${hc}</td>
-          <td style="border: 1px solid #000; padding: 8px 6px; text-align: center; vertical-align: middle;">${cn}</td>
-          <td style="border: 1px solid #000; padding: 8px 6px; text-align: center; vertical-align: middle;">${vang}</td>
-          <td style="border: 1px solid #000; padding: 8px 6px; text-align: center; vertical-align: middle;">${thieu}</td>
-          <td style="border: 1px solid #000; padding: 8px 6px; text-align: center; vertical-align: middle;">${choang || ''}</td>
-          <td style="border: 1px solid #000; padding: 8px 8px; text-align: left; vertical-align: middle;">${r.ghiChu || ''}</td>
+          <td style="border: 1px solid #000; padding: 0; vertical-align: middle;">${cellBox(r.to)}</td>
+          <td style="border: 1px solid #000; padding: 0; vertical-align: middle;">${cellBox(r.phien)}</td>
+          <td style="border: 1px solid #000; padding: 0; vertical-align: middle;">${cellBox(r.nhipDo)}</td>
+          <td style="border: 1px solid #000; padding: 0; vertical-align: middle;">${cellBox(kh)}</td>
+          <td style="border: 1px solid #000; padding: 0; vertical-align: middle;">${cellBox(hc)}</td>
+          <td style="border: 1px solid #000; padding: 0; vertical-align: middle;">${cellBox(cn)}</td>
+          <td style="border: 1px solid #000; padding: 0; vertical-align: middle;">${cellBox(vang)}</td>
+          <td style="border: 1px solid #000; padding: 0; vertical-align: middle;">${cellBox(thieu)}</td>
+          <td style="border: 1px solid #000; padding: 0; vertical-align: middle;">${cellBox(choang || '')}</td>
+          <td style="border: 1px solid #000; padding: 0; vertical-align: middle;">${cellBox(r.ghiChu || '', 'left', '8px')}</td>
         `;
         this.capTappingTbody.appendChild(tr);
       });
@@ -1394,18 +1396,17 @@ class AppController {
       if (this.otherTasks.length === 0) {
         this.capOtherTbody.innerHTML = `
           <tr>
-            <td colspan="4" style="border: 1px solid #000; padding: 6px; text-align: center; color: #888; font-style: italic;">Không có phát sinh công tác khác</td>
+            <td colspan="4" style="border: 1px solid #000; padding: 0; color: #888; font-style: italic; vertical-align: middle;">${cellBox('Không có phát sinh công tác khác')}</td>
           </tr>
         `;
       } else {
         this.otherTasks.forEach((t, idx) => {
           const tr = document.createElement('tr');
-          tr.style.height = '36px';
           tr.innerHTML = `
-            <td style="border: 1px solid #000; padding: 8px 6px; text-align: center; vertical-align: middle;">${idx + 1}</td>
-            <td style="border: 1px solid #000; padding: 8px 8px; text-align: left; vertical-align: middle;">${t.noiDung || ''}</td>
-            <td style="border: 1px solid #000; padding: 8px 8px; text-align: left; vertical-align: middle;">${t.diaDiem || ''}</td>
-            <td style="border: 1px solid #000; padding: 8px 8px; text-align: left; vertical-align: middle;">${t.lucLuong || ''}</td>
+            <td style="border: 1px solid #000; padding: 0; vertical-align: middle;">${cellBox(idx + 1)}</td>
+            <td style="border: 1px solid #000; padding: 0; vertical-align: middle;">${cellBox(t.noiDung || '', 'left', '8px')}</td>
+            <td style="border: 1px solid #000; padding: 0; vertical-align: middle;">${cellBox(t.diaDiem || '', 'left', '8px')}</td>
+            <td style="border: 1px solid #000; padding: 0; vertical-align: middle;">${cellBox(t.lucLuong || '', 'left', '8px')}</td>
           `;
           this.capOtherTbody.appendChild(tr);
         });
