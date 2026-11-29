@@ -1250,9 +1250,9 @@ class AppController {
         ]);
       });
 
-      // Dòng Cộng Đội
+      // Dòng Tổng Cộng
       wsData.push([
-        `Cộng ${teamName}`,
+        'Tổng Cộng',
         null,
         null,
         parseInt(this.totalKeHoach.textContent, 10) || 0,
@@ -1382,8 +1382,8 @@ class AppController {
         this.capTappingTbody.appendChild(tr);
       });
 
-      // Dòng Cộng Đội (Chữ và số màu đỏ như mẫu)
-      if (this.capTotalLabel) this.capTotalLabel.textContent = `Cộng ${teamDisplayName}`;
+      // Dòng Tổng Cộng (Chữ và số màu đỏ như mẫu)
+      if (this.capTotalLabel) this.capTotalLabel.textContent = 'Tổng Cộng';
       if (this.capTotalKh) this.capTotalKh.textContent = this.totalKeHoach.textContent;
       if (this.capTotalHc) this.capTotalHc.textContent = this.totalHienCo.textContent;
       if (this.capTotalCn) this.capTotalCn.textContent = this.totalCaoNgay.textContent;
@@ -2690,7 +2690,7 @@ class AppController {
             <tbody>${tappingRowsHtml}</tbody>
             <tfoot class="bg-emerald-50 font-bold text-center border-t-2 border-emerald-600">
               <tr>
-                <td colspan="3" class="p-2 border text-center">CỘNG ĐỘI</td>
+                <td colspan="3" class="p-2 border text-center">Tổng Cộng</td>
                 <td class="p-2 border">${tot.keHoach}</td>
                 <td class="p-2 border">${tot.hienCo}</td>
                 <td class="p-2 border text-emerald-700">${tot.caoNgay}</td>
