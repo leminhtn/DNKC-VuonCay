@@ -457,7 +457,6 @@
                 </span>
                 <div>
                   <h2 class="font-bold text-slate-800 text-sm sm:text-base uppercase">Báo Cáo Lượng Mưa</h2>
-                  <p class="text-[11px] text-slate-500">Lưu cục bộ trên thiết bị (Không đồng bộ Firebase / GitHub)</p>
                 </div>
               </div>
             </div>
@@ -549,36 +548,43 @@
             </div>
 
             <div class="p-4">
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                ${['d1', 'd2', 'd3'].map((tk, idx) => {
-                  const label = `ĐỘI ${idx + 1}`;
-                  const editable = isAdmin || userTeamKey === tk;
-                  const val = dayEntry[tk][0] > 0 ? dayEntry[tk][0] : '';
-                  const time = dayEntry[tk][1] || '';
-                  return `
-                    <div class="rounded-xl border ${editable ? 'border-sky-300 bg-sky-50/50' : 'border-slate-200 bg-slate-50 opacity-80'} p-3">
-                      <div class="flex items-center justify-between mb-2">
-                        <span class="font-extrabold text-xs ${editable ? 'text-sky-900' : 'text-slate-600'}">${label}</span>
-                        ${!editable ? '<span class="text-[10px] bg-slate-200 text-slate-600 px-1.5 py-0.5 rounded">Chỉ xem</span>' : '<span class="text-[10px] bg-sky-600 text-white px-1.5 py-0.5 rounded font-semibold">Đang nhập</span>'}
-                      </div>
-                      <div class="grid grid-cols-2 gap-2">
-                        <div>
-                          <label class="block text-[11px] font-semibold text-slate-500 mb-1">Lượng mưa (mm)</label>
-                          <input type="number" step="0.01" min="0" placeholder="0"
-                            data-rain-quick-amt="${tk}" value="${val}" ${editable ? '' : 'disabled'}
-                            class="w-full px-2.5 py-1.5 text-xs font-bold border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-sky-500 outline-none">
+              ${(() => {
+                const allTeams = ['d1', 'd2', 'd3'];
+                const visibleTeams = isAdmin ? allTeams : allTeams.filter(tk => tk === userTeamKey);
+                return `
+                  <div class="grid grid-cols-1 ${visibleTeams.length > 1 ? 'md:grid-cols-3' : ''} gap-3">
+                    ${visibleTeams.map(tk => {
+                      const idx = allTeams.indexOf(tk);
+                      const label = `ĐỘI ${idx + 1}`;
+                      const editable = isAdmin || userTeamKey === tk;
+                      const val = dayEntry[tk][0] > 0 ? dayEntry[tk][0] : '';
+                      const time = dayEntry[tk][1] || '';
+                      return `
+                        <div class="rounded-xl border ${editable ? 'border-sky-300 bg-sky-50/50' : 'border-slate-200 bg-slate-50 opacity-80'} p-3">
+                          <div class="flex items-center justify-between mb-2">
+                            <span class="font-extrabold text-xs ${editable ? 'text-sky-900' : 'text-slate-600'}">${label}</span>
+                            ${!editable ? '<span class="text-[10px] bg-slate-200 text-slate-600 px-1.5 py-0.5 rounded">Chỉ xem</span>' : '<span class="text-[10px] bg-sky-600 text-white px-1.5 py-0.5 rounded font-semibold">Đang nhập</span>'}
+                          </div>
+                          <div class="grid grid-cols-2 gap-2">
+                            <div>
+                              <label class="block text-[11px] font-semibold text-slate-500 mb-1">Lượng mưa (mm)</label>
+                              <input type="number" step="0.01" min="0" placeholder="0"
+                                data-rain-quick-amt="${tk}" value="${val}" ${editable ? '' : 'disabled'}
+                                class="w-full px-2.5 py-1.5 text-xs font-bold border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-sky-500 outline-none">
+                            </div>
+                            <div>
+                              <label class="block text-[11px] font-semibold text-slate-500 mb-1">Thời gian mưa</label>
+                              <input type="text" placeholder="VD: 19h-21h"
+                                data-rain-quick-time="${tk}" value="${this.escapeHtml(time)}" ${editable ? '' : 'disabled'}
+                                class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-sky-500 outline-none">
+                            </div>
+                          </div>
                         </div>
-                        <div>
-                          <label class="block text-[11px] font-semibold text-slate-500 mb-1">Thời gian mưa</label>
-                          <input type="text" placeholder="VD: 19h-21h"
-                            data-rain-quick-time="${tk}" value="${this.escapeHtml(time)}" ${editable ? '' : 'disabled'}
-                            class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-sky-500 outline-none">
-                        </div>
-                      </div>
-                    </div>
-                  `;
-                }).join('')}
-              </div>
+                      `;
+                    }).join('')}
+                  </div>
+                `;
+              })()}
 
               <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
                 <span class="text-[11px] text-slate-500">
