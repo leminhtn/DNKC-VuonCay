@@ -1365,16 +1365,16 @@ class AppController {
 
         const tr = document.createElement('tr');
         tr.innerHTML = `
-          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${r.to}</td>
-          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${r.phien}</td>
-          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${r.nhipDo}</td>
-          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${kh}</td>
-          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${hc}</td>
-          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${cn}</td>
-          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${vang}</td>
-          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${thieu}</td>
-          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${choang || ''}</td>
-          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${r.ghiChu || ''}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center; vertical-align: middle;">${r.to}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center; vertical-align: middle;">${r.phien}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center; vertical-align: middle;">${r.nhipDo}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center; vertical-align: middle;">${kh}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center; vertical-align: middle;">${hc}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center; vertical-align: middle;">${cn}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center; vertical-align: middle;">${vang}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center; vertical-align: middle;">${thieu}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center; vertical-align: middle;">${choang || ''}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: left; vertical-align: middle;">${r.ghiChu || ''}</td>
         `;
         this.capTappingTbody.appendChild(tr);
       });
@@ -1400,10 +1400,10 @@ class AppController {
         this.otherTasks.forEach((t, idx) => {
           const tr = document.createElement('tr');
           tr.innerHTML = `
-            <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${idx + 1}</td>
-            <td style="border: 1px solid #000; padding: 4px 8px; text-align: center;">${t.noiDung || ''}</td>
-            <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${t.diaDiem || ''}</td>
-            <td style="border: 1px solid #000; padding: 4px 8px; text-align: center;">${t.lucLuong || ''}</td>
+            <td style="border: 1px solid #000; padding: 4px 6px; text-align: center; vertical-align: middle;">${idx + 1}</td>
+            <td style="border: 1px solid #000; padding: 4px 8px; text-align: left; vertical-align: middle;">${t.noiDung || ''}</td>
+            <td style="border: 1px solid #000; padding: 4px 6px; text-align: center; vertical-align: middle;">${t.diaDiem || ''}</td>
+            <td style="border: 1px solid #000; padding: 4px 8px; text-align: left; vertical-align: middle;">${t.lucLuong || ''}</td>
           `;
           this.capOtherTbody.appendChild(tr);
         });
