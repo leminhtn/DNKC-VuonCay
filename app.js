@@ -1364,6 +1364,7 @@ class AppController {
         const thieu = hc - kh;
 
         const tr = document.createElement('tr');
+        tr.style.height = '36px';
         tr.innerHTML = `
           <td style="border: 1px solid #000; padding: 8px 6px; text-align: center; vertical-align: middle;">${r.to}</td>
           <td style="border: 1px solid #000; padding: 8px 6px; text-align: center; vertical-align: middle;">${r.phien}</td>
@@ -1399,10 +1400,11 @@ class AppController {
       } else {
         this.otherTasks.forEach((t, idx) => {
           const tr = document.createElement('tr');
+          tr.style.height = '36px';
           tr.innerHTML = `
             <td style="border: 1px solid #000; padding: 8px 6px; text-align: center; vertical-align: middle;">${idx + 1}</td>
             <td style="border: 1px solid #000; padding: 8px 8px; text-align: left; vertical-align: middle;">${t.noiDung || ''}</td>
-            <td style="border: 1px solid #000; padding: 8px 6px; text-align: center; vertical-align: middle;">${t.diaDiem || ''}</td>
+            <td style="border: 1px solid #000; padding: 8px 8px; text-align: left; vertical-align: middle;">${t.diaDiem || ''}</td>
             <td style="border: 1px solid #000; padding: 8px 8px; text-align: left; vertical-align: middle;">${t.lucLuong || ''}</td>
           `;
           this.capOtherTbody.appendChild(tr);

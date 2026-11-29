@@ -805,7 +805,7 @@
 
   <!-- ==================== CONTAINER KẾT XUẤT ẢNH CHUẨN IN ẤN (HIDDEN) ==================== -->
   <div id="print-wrapper" class="fixed -left-[9999px] top-0 overflow-hidden">
-    <div id="print-container" style="width: 820px; background: #ffffff; padding: 24px; font-family: 'Times New Roman', Times, serif; color: #000000; box-sizing: border-box;">
+    <div id="print-container" style="width: 860px; background: #ffffff; padding: 24px; font-family: 'Times New Roman', Times, serif; color: #000000; box-sizing: border-box; line-height: 1.35;">
       <!-- Header Báo Cáo Chuẩn Excel -->
       <table style="width: 100%; border: none; margin-bottom: 8px;">
         <tr>
@@ -830,15 +830,15 @@
       <table style="width: 100%; border-collapse: collapse; border: 1.5px solid #000; margin-bottom: 16px; font-size: 13px;">
         <thead>
           <tr style="font-weight: bold; text-align: center;">
-            <th style="border: 1px solid #000; padding: 8px 6px; width: 38px; vertical-align: middle;">Tổ</th>
-            <th style="border: 1px solid #000; padding: 8px 6px; width: 54px; vertical-align: middle;">Phiên<br>cạo</th>
-            <th style="border: 1px solid #000; padding: 8px 6px; width: 68px; vertical-align: middle;">Nhịp độ<br>cạo</th>
-            <th style="border: 1px solid #000; padding: 8px 6px; width: 66px; vertical-align: middle;">Kế hoạch</th>
-            <th style="border: 1px solid #000; padding: 8px 6px; width: 62px; vertical-align: middle;">Hiện có</th>
-            <th style="border: 1px solid #000; padding: 8px 6px; width: 68px; vertical-align: middle;">Cạo/ngày</th>
-            <th style="border: 1px solid #000; padding: 8px 6px; width: 52px; vertical-align: middle;">Vắng</th>
-            <th style="border: 1px solid #000; padding: 8px 6px; width: 52px; vertical-align: middle;">Thiếu</th>
-            <th style="border: 1px solid #000; padding: 8px 6px; width: 112px; vertical-align: middle;">Số phần cây<br>nhận cạo choàng</th>
+            <th style="border: 1px solid #000; padding: 8px 6px; width: 42px; vertical-align: middle; white-space: nowrap;">Tổ</th>
+            <th style="border: 1px solid #000; padding: 8px 6px; width: 58px; vertical-align: middle;">Phiên<br>cạo</th>
+            <th style="border: 1px solid #000; padding: 8px 6px; width: 72px; vertical-align: middle;">Nhịp độ<br>cạo</th>
+            <th style="border: 1px solid #000; padding: 8px 6px; width: 70px; vertical-align: middle; white-space: nowrap;">Kế hoạch</th>
+            <th style="border: 1px solid #000; padding: 8px 6px; width: 66px; vertical-align: middle; white-space: nowrap;">Hiện có</th>
+            <th style="border: 1px solid #000; padding: 8px 6px; width: 72px; vertical-align: middle; white-space: nowrap;">Cạo/ngày</th>
+            <th style="border: 1px solid #000; padding: 8px 6px; width: 54px; vertical-align: middle; white-space: nowrap;">Vắng</th>
+            <th style="border: 1px solid #000; padding: 8px 6px; width: 54px; vertical-align: middle; white-space: nowrap;">Thiếu</th>
+            <th style="border: 1px solid #000; padding: 8px 8px; width: 128px; vertical-align: middle; white-space: nowrap;">Số phần cây<br>nhận cạo choàng</th>
             <th style="border: 1px solid #000; padding: 8px 8px; text-align: center; vertical-align: middle;">Ghi chú</th>
           </tr>
         </thead>
@@ -846,7 +846,7 @@
           <!-- Render từ JS -->
         </tbody>
         <tfoot>
-          <tr style="font-weight: bold; color: #dc2626; background-color: #ffffff;">
+          <tr style="font-weight: bold; color: #dc2626; background-color: #ffffff; height: 36px;">
             <td id="cap-total-label" colspan="3" style="border: 1px solid #000; padding: 8px 6px; text-align: center; vertical-align: middle;">CỘNG ĐỘI</td>
             <td id="cap-total-kh" style="border: 1px solid #000; padding: 8px 6px; text-align: center; vertical-align: middle;">0</td>
             <td id="cap-total-hc" style="border: 1px solid #000; padding: 8px 6px; text-align: center; vertical-align: middle;">0</td>
@@ -863,11 +863,11 @@
       <div style="font-size: 14px; font-weight: bold; margin-bottom: 6px;">* Công tác khác</div>
       <table style="width: 100%; border-collapse: collapse; border: 1.5px solid #000; font-size: 13px;">
         <thead>
-          <tr style="font-weight: bold; text-align: center;">
+          <tr style="font-weight: bold; text-align: center; height: 36px;">
             <th style="border: 1px solid #000; padding: 8px 6px; width: 45px; vertical-align: middle;">STT</th>
             <th style="border: 1px solid #000; padding: 8px 8px; text-align: center; vertical-align: middle;">Nội dung công việc</th>
-            <th style="border: 1px solid #000; padding: 8px 6px; width: 120px; text-align: center; vertical-align: middle;">Địa điểm</th>
-            <th style="border: 1px solid #000; padding: 8px 8px; text-align: center; width: 210px; vertical-align: middle;">Lực lượng thực hiện</th>
+            <th style="border: 1px solid #000; padding: 8px 8px; width: 125px; text-align: left; vertical-align: middle;">Địa điểm</th>
+            <th style="border: 1px solid #000; padding: 8px 8px; text-align: left; width: 215px; vertical-align: middle;">Lực lượng thực hiện</th>
           </tr>
         </thead>
         <tbody id="cap-other-tbody">
@@ -882,8 +882,8 @@
   <div id="toast-container" class="fixed top-4 right-4 z-50 space-y-2 pointer-events-none"></div>
 
   <!-- Script ứng dụng -->
-  <script src="firebase-config.js?v=38.0"></script>
-  <script src="app.js?v=38.0"></script>
+  <script src="firebase-config.js?v=39.0"></script>
+  <script src="app.js?v=39.0"></script>
   <script>
     // Đăng ký Service Worker và tự động cập nhật ngay lập tức khi máy chủ có bản mới
     if ('serviceWorker' in navigator) {
