@@ -1368,13 +1368,13 @@ class AppController {
           <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${r.to}</td>
           <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${r.phien}</td>
           <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${r.nhipDo}</td>
-          <td style="border: 1px solid #000; padding: 4px 6px; text-align: right;">${kh}</td>
-          <td style="border: 1px solid #000; padding: 4px 6px; text-align: right;">${hc}</td>
-          <td style="border: 1px solid #000; padding: 4px 6px; text-align: right;">${cn}</td>
-          <td style="border: 1px solid #000; padding: 4px 6px; text-align: right;">${vang}</td>
-          <td style="border: 1px solid #000; padding: 4px 6px; text-align: right;">${thieu}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${kh}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${hc}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${cn}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${vang}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${thieu}</td>
           <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${choang || ''}</td>
-          <td style="border: 1px solid #000; padding: 4px 6px; text-align: left;">${r.ghiChu || ''}</td>
+          <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${r.ghiChu || ''}</td>
         `;
         this.capTappingTbody.appendChild(tr);
       });
@@ -1401,9 +1401,9 @@ class AppController {
           const tr = document.createElement('tr');
           tr.innerHTML = `
             <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${idx + 1}</td>
-            <td style="border: 1px solid #000; padding: 4px 8px; text-align: left;">${t.noiDung || ''}</td>
+            <td style="border: 1px solid #000; padding: 4px 8px; text-align: center;">${t.noiDung || ''}</td>
             <td style="border: 1px solid #000; padding: 4px 6px; text-align: center;">${t.diaDiem || ''}</td>
-            <td style="border: 1px solid #000; padding: 4px 8px; text-align: left;">${t.lucLuong || ''}</td>
+            <td style="border: 1px solid #000; padding: 4px 8px; text-align: center;">${t.lucLuong || ''}</td>
           `;
           this.capOtherTbody.appendChild(tr);
         });
@@ -2522,7 +2522,7 @@ class AppController {
     sumData.push(['BÁO CÁO TỔNG HỢP SẢN XUẤT CẠO MỦ']);
     sumData.push([`Phạm vi: ${teamFilter === 'ALL' ? 'Toàn Công Ty' : teamFilter} | Từ: ${this.formatDateVN(fromDate)} Đến: ${this.formatDateVN(toDate)}`]);
     sumData.push([]);
-    sumData.push(['Ngày', 'Đội', 'Người Lập', 'Kế Hoạch', 'Hiện Có', 'Cạo/Ngày', 'Vắng', 'Thiếu', 'Choàng', 'Số Việc Khác', 'Thời Gian Đồng Bộ']);
+    sumData.push(['Ngày', 'Đội', 'Người Lập', 'Kế Hoạch', 'Hiện Có', 'Cạo/Ngày', 'Vắng', 'Thiếu', 'Số phần cây nhận cạo choàng', 'Số Việc Khác', 'Thời Gian Đồng Bộ']);
 
     matched.forEach(r => {
       const tot = r.totals || { keHoach: 0, hienCo: 0, caoNgay: 0, vang: 0, thieu: 0, choang: 0 };
@@ -2548,7 +2548,7 @@ class AppController {
     const tapData = [];
     tapData.push(['CHI TIẾT LAO ĐỘNG CẠO MỦ TỪNG TỔ']);
     tapData.push([]);
-    tapData.push(['Ngày', 'Đội', 'Tổ', 'Phiên', 'Nhịp Độ', 'Kế Hoạch', 'Hiện Có', 'Cạo/Ngày', 'Vắng', 'Thiếu', 'Choàng', 'Ghi Chú']);
+    tapData.push(['Ngày', 'Đội', 'Tổ', 'Phiên', 'Nhịp Độ Cạo', 'Kế Hoạch', 'Hiện Có', 'Cạo/Ngày', 'Vắng', 'Thiếu', 'Số phần cây nhận cạo choàng', 'Ghi Chú']);
 
     matched.forEach(r => {
       (r.tappingRows || []).forEach(row => {
@@ -2641,17 +2641,17 @@ class AppController {
           <td class="p-2 font-bold ${v < 0 ? 'text-rose-600' : ''}">${v}</td>
           <td class="p-2 font-bold ${t < 0 ? 'text-amber-600' : ''}">${t}</td>
           <td class="p-2">${ch}</td>
-          <td class="p-2 text-left">${row.ghiChu || ''}</td>
+          <td class="p-2 text-center">${row.ghiChu || ''}</td>
         </tr>
       `;
     }).join('');
 
     let otherRowsHtml = other.length > 0 ? other.map((t, i) => `
-      <tr class="border-b border-slate-200 hover:bg-slate-50">
+      <tr class="border-b border-slate-200 hover:bg-slate-50 text-center">
         <td class="p-2 text-center">${i + 1}</td>
-        <td class="p-2 font-medium">${t.noiDung || ''}</td>
+        <td class="p-2 font-medium text-center">${t.noiDung || ''}</td>
         <td class="p-2 text-center">${t.diaDiem || ''}</td>
-        <td class="p-2">${t.lucLuong || ''}</td>
+        <td class="p-2 text-center">${t.lucLuong || ''}</td>
         <td class="p-2 text-center">
           <button type="button" data-idx="${i}" class="btn-admin-del-task text-rose-500 hover:text-rose-700 hover:bg-rose-50 p-1.5 rounded-lg transition" title="Xóa công việc này">
             <i class="fa-solid fa-trash-can"></i>
@@ -2674,14 +2674,14 @@ class AppController {
               <tr>
                 <th class="p-2 border">Tổ</th>
                 <th class="p-2 border">Phiên</th>
-                <th class="p-2 border">Nhịp độ</th>
+                <th class="p-2 border">Nhịp độ cạo</th>
                 <th class="p-2 border">Kế hoạch</th>
                 <th class="p-2 border">Hiện có</th>
                 <th class="p-2 border">Cạo/ngày</th>
                 <th class="p-2 border text-rose-600">Vắng</th>
                 <th class="p-2 border text-amber-600">Thiếu</th>
-                <th class="p-2 border">Choàng</th>
-                <th class="p-2 border text-left">Ghi chú</th>
+                <th class="p-2 border">Số phần cây nhận cạo choàng</th>
+                <th class="p-2 border text-center">Ghi chú</th>
               </tr>
             </thead>
             <tbody>${tappingRowsHtml}</tbody>
