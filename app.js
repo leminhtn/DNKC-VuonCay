@@ -1355,7 +1355,7 @@ class AppController {
 
       // Bảng 1: Cạo mủ
       const cellBox = (val, align = 'center', px = '6px') =>
-        `<div style="display: flex; align-items: center; justify-content: ${align === 'left' ? 'flex-start' : 'center'}; min-height: 36px; padding: 4px ${px}; line-height: 1.2; text-align: ${align}; box-sizing: border-box;"><span>${val}</span></div>`;
+        `<div style="padding: 6px ${px} 12px ${px}; line-height: 1.2; text-align: ${align}; box-sizing: border-box;">${val}</div>`;
 
       this.capTappingTbody.innerHTML = '';
       this.tappingRows.forEach(r => {
