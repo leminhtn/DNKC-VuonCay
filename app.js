@@ -342,6 +342,14 @@ class AppController {
       });
     }
 
+    // Gắn sự kiện chuyển đổi công việc (Báo Cáo Sản Xuất <-> Báo Cáo Lượng Mưa)
+    document.querySelectorAll('.client-task-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const task = btn.getAttribute('data-client-task');
+        this.switchClientTask(task);
+      });
+    });
+
     // Gắn sự kiện các chức năng Admin
     this.bindAdminEvents();
 
@@ -420,12 +428,26 @@ class AppController {
     this.btnSaveReport.addEventListener('click', () => this.saveCurrentReport());
     this.btnMobileSave.addEventListener('click', () => this.saveCurrentReport());
 
-    // Xuất Excel
-    this.btnExportExcel.addEventListener('click', () => this.exportToExcel());
+    // Xuất Excel (phân tách theo từng công việc)
+    this.btnExportExcel.addEventListener('click', () => {
+      if (this.activeClientTask === 'rain' && window.RainReportManager) {
+        window.RainReportManager.exportExcel();
+      } else {
+        this.exportToExcel();
+      }
+    });
     this.btnMobileExcel.addEventListener('click', () => this.exportToExcel());
 
-    // Xuất Ảnh (Zalo / PNG / JPG)
-    if (this.btnExportImage) this.btnExportImage.addEventListener('click', () => this.openImagePreview());
+    // Xuất Ảnh (phân tách theo từng công việc)
+    if (this.btnExportImage) {
+      this.btnExportImage.addEventListener('click', () => {
+        if (this.activeClientTask === 'rain' && window.RainReportManager) {
+          window.RainReportManager.exportImage('client-rain-root');
+        } else {
+          this.openImagePreview();
+        }
+      });
+    }
     if (this.btnMobileImage) this.btnMobileImage.addEventListener('click', () => this.openImagePreview());
     if (this.btnDownloadPng) this.btnDownloadPng.addEventListener('click', () => this.downloadImage('png'));
     if (this.btnDownloadJpg) this.btnDownloadJpg.addEventListener('click', () => this.downloadImage('jpeg'));
@@ -433,13 +455,20 @@ class AppController {
     const btnCopyClipboard = document.getElementById('btn-copy-image-clipboard');
     if (btnCopyClipboard) btnCopyClipboard.addEventListener('click', () => this.copyImageToClipboard());
 
-    // Xem Lịch Sử (hỗ trợ cả nút trên Header máy tính và thanh cố định dưới cùng Mobile)
+    // Xem Lịch Sử (phân tách theo từng công việc)
     const handleOpenHistory = (e) => {
       if (e) {
         e.preventDefault();
         e.stopPropagation();
       }
-      this.openHistoryModal();
+      if (this.activeClientTask === 'rain' && window.RainReportManager) {
+        const teamName = this.currentUser ? this.currentUser.team : 'Đội 02';
+        const isAdmin = this.currentUser && this.currentUser.role === 'admin';
+        const userTeamKey = isAdmin ? 'ALL' : window.RainReportManager.getTeamKeyFromUser(teamName);
+        window.RainReportManager.openHistoryModal(isAdmin, userTeamKey);
+      } else {
+        this.openHistoryModal();
+      }
     };
     if (this.btnHistory) this.btnHistory.addEventListener('click', handleOpenHistory);
     if (this.btnMobileHistory) this.btnMobileHistory.addEventListener('click', handleOpenHistory);
@@ -736,6 +765,38 @@ class AppController {
     this.renderQuickTasks();
     this.loadReportForCurrentDate();
     this.startRealtimeReportsListener();
+    this.switchClientTask('production');
+  }
+
+  switchClientTask(taskName) {
+    this.activeClientTask = taskName;
+    const prodSection = document.getElementById('client-task-production');
+    const rainSection = document.getElementById('client-task-rain');
+    const mobileBar = document.getElementById('mobile-production-bar');
+
+    document.querySelectorAll('.client-task-btn').forEach(btn => {
+      const isTarget = btn.getAttribute('data-client-task') === taskName;
+      if (isTarget) {
+        btn.className = 'client-task-btn active px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow-sm flex items-center gap-1.5 whitespace-nowrap transition';
+      } else {
+        btn.className = 'client-task-btn px-3.5 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:bg-sky-50 hover:text-sky-700 hover:border-sky-300 flex items-center gap-1.5 whitespace-nowrap transition';
+      }
+    });
+
+    if (taskName === 'rain') {
+      if (prodSection) prodSection.classList.add('hidden');
+      if (rainSection) rainSection.classList.remove('hidden');
+      if (mobileBar) mobileBar.classList.add('hidden');
+      if (window.RainReportManager) {
+        const teamName = this.currentUser ? this.currentUser.team : 'Đội 02';
+        const mode = (this.currentUser && this.currentUser.role === 'admin') ? 'admin' : 'client';
+        window.RainReportManager.mount('client-rain-root', { mode, team: teamName });
+      }
+    } else {
+      if (prodSection) prodSection.classList.remove('hidden');
+      if (rainSection) rainSection.classList.add('hidden');
+      if (mobileBar) mobileBar.classList.remove('hidden');
+    }
   }
 
   // Khởi tạo biểu mẫu theo ngày: giữ nguyên dữ liệu hiện có trong ngày khi làm mới app, đồng bộ từ Firebase nếu thiết bị khác đã cập nhật mới hơn, và tự động reset về ban đầu khi qua ngày khác
@@ -2228,6 +2289,10 @@ class AppController {
       this.renderAdminQuickTasksManager();
     } else if (tabName === 'excel') {
       this.initAdminExcelDates();
+    } else if (tabName === 'rain') {
+      if (window.RainReportManager) {
+        window.RainReportManager.mount('admin-rain-root', { mode: 'admin', team: 'ADMIN' });
+      }
     }
   }
 
