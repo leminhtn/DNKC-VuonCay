@@ -42,6 +42,16 @@ const DEFAULT_TAPPING_ROWS_DOI_03 = [
 
 const DEFAULT_OTHER_TASKS = [];
 
+// Dữ liệu Công tác khác mặc định cố định riêng cho Đội 02
+const DEFAULT_OTHER_TASKS_DOI_02 = [
+  { noiDung: 'Phát chồi cỏ', diaDiem: '341', lucLuong: 'Xe ngoài' },
+  { noiDung: 'Phát chồi cỏ', diaDiem: '342.373', lucLuong: 'Phát tay 7 người' },
+  { noiDung: 'Thiết kế', diaDiem: '200.488', lucLuong: 'Công ngoài' },
+  { noiDung: 'Ủi PCC', diaDiem: '195.225', lucLuong: 'Mk 204' },
+  { noiDung: 'Chở đất', diaDiem: '342.314', lucLuong: 'Mk 202.203' },
+  { noiDung: 'Keo tăng nước cho bảo vệ', diaDiem: '195.252.288', lucLuong: 'MK 201' }
+];
+
 // Cấu hình tài khoản các đội và mật khẩu mặc định (123456)
 const DEFAULT_TEAM_ACCOUNTS = [
   { team: 'Đội 01', leader: 'Đội trưởng Đội 01', pin: '123456' },
@@ -118,6 +128,11 @@ class AppController {
     if (teamId === 'Đội 01') template = DEFAULT_TAPPING_ROWS_DOI_01;
     else if (teamId === 'Đội 02') template = DEFAULT_TAPPING_ROWS_DOI_02;
     else if (teamId === 'Đội 03') template = DEFAULT_TAPPING_ROWS_DOI_03;
+    return JSON.parse(JSON.stringify(template));
+  }
+
+  getDefaultOtherTasks(teamId) {
+    const template = teamId === 'Đội 02' ? DEFAULT_OTHER_TASKS_DOI_02 : DEFAULT_OTHER_TASKS;
     return JSON.parse(JSON.stringify(template));
   }
 
@@ -818,7 +833,7 @@ class AppController {
       this.renderOtherTasks();
     } else {
       this.tappingRows = this.getDefaultTappingRows(teamId);
-      this.otherTasks = JSON.parse(JSON.stringify(DEFAULT_OTHER_TASKS));
+      this.otherTasks = this.getDefaultOtherTasks(teamId);
       if (this.saveStatusIndicator) {
         this.saveStatusIndicator.innerHTML = `<i class="fa-regular fa-clock text-amber-500"></i> Bản nháp mới ngày ${this.formatDateVN(this.currentDate)}`;
       }
@@ -846,7 +861,7 @@ class AppController {
           if (draft) this.clearCurrentTeamDraft();
           this.currentReportId = matchedReport.id || null;
           this.tappingRows = JSON.parse(JSON.stringify(matchedReport.tappingRows || this.getDefaultTappingRows(teamId)));
-          this.otherTasks = JSON.parse(JSON.stringify(matchedReport.otherTasks || DEFAULT_OTHER_TASKS));
+          this.otherTasks = JSON.parse(JSON.stringify(matchedReport.otherTasks || this.getDefaultOtherTasks(teamId)));
           if (this.saveStatusIndicator) {
             const timeStr = this.formatDateTimeVN(matchedReport.syncedAt || matchedReport.updatedAt);
             this.saveStatusIndicator.innerHTML = `<i class="fa-solid fa-cloud-check text-emerald-600"></i> Đã đồng bộ từ Firebase${timeStr ? ` (${timeStr})` : ''}`;
@@ -1203,7 +1218,7 @@ class AppController {
     const teamId = this.currentUser ? this.currentUser.team : 'Đội 02';
     this.currentReportId = null;
     this.tappingRows = this.getDefaultTappingRows(teamId);
-    this.otherTasks = [];
+    this.otherTasks = this.getDefaultOtherTasks(teamId);
     this.clearCurrentTeamDraft();
     this.renderTappingRows();
     this.renderOtherTasks();
