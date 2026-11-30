@@ -1415,8 +1415,12 @@ class AppController {
       if (capYear && y) capYear.textContent = y;
 
       // Bảng 1: Cạo mủ
-      const cellBox = (val, align = 'center', px = '6px') =>
-        `<div style="padding: 0px ${px} 9px ${px}; line-height: 1.05; text-align: ${align}; box-sizing: border-box; overflow-wrap: anywhere; word-break: break-word;">${val}</div>`;
+      const cellBox = (val, align = 'center', px = '6px') => {
+        const displayVal = align === 'left'
+          ? String(val ?? '').replace(/([.,;/])/g, '$1\u200B')
+          : val;
+        return `<div style="padding: 0px ${px} 9px ${px}; line-height: 1.05; text-align: ${align}; box-sizing: border-box; max-width: 100%; overflow-wrap: break-word; word-break: break-word;">${displayVal}</div>`;
+      };
 
       this.capTappingTbody.innerHTML = '';
       this.tappingRows.forEach(r => {
