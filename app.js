@@ -1415,10 +1415,20 @@ class AppController {
       if (capYear && y) capYear.textContent = y;
 
       // Bảng 1: Cạo mủ
+      const wrapLongTokens = (text) => {
+        return String(text ?? '').split(/(\s+)/).map(tok => {
+          if (!tok || /^\s+$/.test(tok)) return tok;
+          if (tok.length > 10 && /[.,;/]/.test(tok)) {
+            const parts = tok.match(/[^.,;/]+[.,;/]?/g);
+            if (parts && parts.length > 1) {
+              return parts.map(p => `<span style="display: inline-block;">${p}</span>`).join('');
+            }
+          }
+          return tok;
+        }).join('');
+      };
       const cellBox = (val, align = 'center', px = '6px') => {
-        const displayVal = align === 'left'
-          ? String(val ?? '').replace(/([.,;/])/g, '$1\u200B')
-          : val;
+        const displayVal = align === 'left' ? wrapLongTokens(val) : val;
         return `<div style="padding: 0px ${px} 9px ${px}; line-height: 1.05; text-align: ${align}; box-sizing: border-box; max-width: 100%; overflow-wrap: break-word; word-break: break-word;">${displayVal}</div>`;
       };
 
