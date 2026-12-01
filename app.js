@@ -311,6 +311,7 @@ class AppController {
   }
 
   bindEvents() {
+    this.initImagePreviewZoom();
     // Ẩn/Hiện mật khẩu (duy nhất 1 listener)
     const btnTogglePwd = document.getElementById('btn-toggle-password');
     const iconTogglePwd = document.getElementById('icon-toggle-password');
@@ -553,6 +554,129 @@ class AppController {
     // LUÔN LUÔN hiển thị màn hình đăng nhập khi mới mở hoặc làm mới trang
     this.currentUser = null;
     this.showLoginScreen();
+  }
+
+  initImagePreviewZoom() {
+    const body = document.getElementById('image-preview-body');
+    const img = document.getElementById('image-preview-element');
+    const btnIn = document.getElementById('btn-img-zoom-in');
+    const btnOut = document.getElementById('btn-img-zoom-out');
+    const btnReset = document.getElementById('btn-img-zoom-reset');
+    if (!body || !img) return;
+
+    const state = { scale: 1, tx: 0, ty: 0, dragging: false, startX: 0, startY: 0, startTx: 0, startTy: 0, pinchDist: 0, pinchScale: 1, lastTap: 0 };
+
+    const applyTransform = (animate = true) => {
+      img.style.transition = animate ? 'transform 0.12s ease-out' : 'none';
+      img.style.transform = `translate(${state.tx}px, ${state.ty}px) scale(${state.scale})`;
+      img.style.cursor = state.scale > 1 ? (state.dragging ? 'grabbing' : 'grab') : 'zoom-in';
+      if (btnReset) btnReset.textContent = `${Math.round(state.scale * 100)}%`;
+    };
+
+    const setScale = (nextScale, animate = true) => {
+      state.scale = Math.min(4, Math.max(0.5, nextScale));
+      if (state.scale <= 1) {
+        state.tx = 0;
+        state.ty = 0;
+      }
+      applyTransform(animate);
+    };
+
+    this.resetImagePreviewZoom = () => {
+      state.scale = 1;
+      state.tx = 0;
+      state.ty = 0;
+      state.dragging = false;
+      applyTransform(false);
+    };
+
+    img.addEventListener('load', () => this.resetImagePreviewZoom());
+    if (btnIn) btnIn.addEventListener('click', () => setScale(state.scale + 0.3));
+    if (btnOut) btnOut.addEventListener('click', () => setScale(state.scale - 0.3));
+    if (btnReset) btnReset.addEventListener('click', () => this.resetImagePreviewZoom());
+
+    // Wheel zoom trên máy tính
+    body.addEventListener('wheel', (e) => {
+      if (img.classList.contains('hidden')) return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.2 : -0.2;
+      setScale(state.scale + delta, false);
+    }, { passive: false });
+
+    // Double-click trên máy tính
+    img.addEventListener('dblclick', () => {
+      setScale(state.scale > 1.1 ? 1 : 2.2);
+    });
+
+    // Kéo chuột trên máy tính
+    body.addEventListener('mousedown', (e) => {
+      if (img.classList.contains('hidden') || state.scale <= 1) return;
+      state.dragging = true;
+      state.startX = e.clientX;
+      state.startY = e.clientY;
+      state.startTx = state.tx;
+      state.startTy = state.ty;
+      applyTransform(false);
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!state.dragging) return;
+      state.tx = state.startTx + (e.clientX - state.startX);
+      state.ty = state.startTy + (e.clientY - state.startY);
+      applyTransform(false);
+    });
+    window.addEventListener('mouseup', () => {
+      if (!state.dragging) return;
+      state.dragging = false;
+      applyTransform(false);
+    });
+
+    // Cảm ứng trên điện thoại: Pinch 2 ngón (zoom in/out) + Kéo 1 ngón + Double-tap
+    const getTouchDist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+
+    body.addEventListener('touchstart', (e) => {
+      if (img.classList.contains('hidden')) return;
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        state.dragging = false;
+        state.pinchDist = getTouchDist(e.touches[0], e.touches[1]);
+        state.pinchScale = state.scale;
+      } else if (e.touches.length === 1) {
+        const now = Date.now();
+        if (now - state.lastTap < 280) {
+          e.preventDefault();
+          setScale(state.scale > 1.1 ? 1 : 2.2);
+          state.lastTap = 0;
+          return;
+        }
+        state.lastTap = now;
+        if (state.scale > 1) {
+          state.dragging = true;
+          state.startX = e.touches[0].clientX;
+          state.startY = e.touches[0].clientY;
+          state.startTx = state.tx;
+          state.startTy = state.ty;
+        }
+      }
+    }, { passive: false });
+
+    body.addEventListener('touchmove', (e) => {
+      if (img.classList.contains('hidden')) return;
+      if (e.touches.length === 2 && state.pinchDist > 0) {
+        e.preventDefault();
+        const dist = getTouchDist(e.touches[0], e.touches[1]);
+        setScale(state.pinchScale * (dist / state.pinchDist), false);
+      } else if (e.touches.length === 1 && state.dragging) {
+        e.preventDefault();
+        state.tx = state.startTx + (e.touches[0].clientX - state.startX);
+        state.ty = state.startTy + (e.touches[0].clientY - state.startY);
+        applyTransform(false);
+      }
+    }, { passive: false });
+
+    body.addEventListener('touchend', (e) => {
+      if (e.touches.length < 2) state.pinchDist = 0;
+      if (e.touches.length === 0) state.dragging = false;
+    });
   }
 
   handleLogin() {
@@ -1530,6 +1654,7 @@ class AppController {
         downloadLink.download = `BaoCao_${teamDisplayName}_${dateVN.replace(/\//g, '-')}.png`;
       }
       if (this.modalImagePreview) this.modalImagePreview.classList.remove('hidden');
+      if (typeof this.resetImagePreviewZoom === 'function') this.resetImagePreviewZoom();
       try {
         history.pushState({ modal: 'image' }, '');
       } catch (e) {}
