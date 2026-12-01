@@ -195,6 +195,14 @@ class FirebaseSyncManager {
     return reportData;
   }
 
+  // Helper chống treo khi mạng chập chờn / mất internet thực tế
+  withTimeout(promise, ms = 4000) {
+    return Promise.race([
+      promise,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Network timeout')), ms))
+    ]);
+  }
+
   // Tự động đẩy hàng đợi lên Firebase Firestore
   async syncPendingData() {
     const queue = this.getPendingQueue();
@@ -223,10 +231,13 @@ class FirebaseSyncManager {
     for (const report of queue) {
       try {
         const nowIso = new Date().toISOString();
-        await this.db.collection('daily_reports').doc(report.id).set({
-          ...report,
-          syncedAt: window.firebase.firestore.FieldValue.serverTimestamp()
-        }, { merge: true });
+        await this.withTimeout(
+          this.db.collection('daily_reports').doc(report.id).set({
+            ...report,
+            syncedAt: window.firebase.firestore.FieldValue.serverTimestamp()
+          }, { merge: true }),
+          5000
+        );
 
         // Cập nhật trạng thái synced trong local kèm thời gian đồng bộ
         this.markReportSynced(report.id, nowIso);
@@ -279,8 +290,11 @@ class FirebaseSyncManager {
     }
 
     try {
-      // Truy vấn đơn giản tránh lỗi composite index của Firestore
-      const snapshot = await this.db.collection('daily_reports').limit(100).get();
+      // Truy vấn đơn giản tránh lỗi composite index của Firestore (có timeout chống treo offline)
+      const snapshot = await this.withTimeout(
+        this.db.collection('daily_reports').limit(100).get(),
+        4500
+      );
       const serverReports = [];
       snapshot.forEach(doc => {
         const data = doc.data();
