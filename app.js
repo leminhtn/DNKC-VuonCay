@@ -2532,16 +2532,24 @@ class AppController {
           </div>
         </div>
 
-        <div class="flex items-center justify-between text-xs text-slate-500 pt-1 gap-2">
+        <div class="flex flex-wrap items-center justify-between text-xs text-slate-500 pt-1 gap-2">
           <span>Choàng: <b class="text-slate-700">${tot.choang}</b> • Việc khác: <b class="text-slate-700">${otherTasksCount}</b></span>
-          ${isSubmitted ? `
-            <div class="flex items-center gap-1.5 shrink-0">
+          <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+            <button class="btn-admin-team-history bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-xs px-2.5 py-1.5 rounded-lg transition inline-flex items-center gap-1" title="Xem lịch sử các ngày đã nộp"><i class="fa-solid fa-clock-rotate-left"></i> Lịch sử</button>
+            ${isSubmitted ? `
               <button class="btn-admin-view-rep bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-2.5 py-1.5 rounded-lg transition shadow">Xem chi tiết</button>
               <button class="btn-admin-del-rep bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold text-xs px-2.5 py-1.5 rounded-lg transition inline-flex items-center gap-1" title="Xóa báo cáo này"><i class="fa-solid fa-trash-can"></i> Xóa</button>
-            </div>
-          ` : ''}
+            ` : ''}
+          </div>
         </div>
       `;
+
+      const btnTeamHistory = card.querySelector('.btn-admin-team-history');
+      if (btnTeamHistory) {
+        btnTeamHistory.addEventListener('click', () => {
+          this.openAdminTeamHistoryModal(teamName);
+        });
+      }
 
       if (isSubmitted) {
         card.querySelector('.btn-admin-view-rep').addEventListener('click', () => {
@@ -2823,6 +2831,124 @@ class AppController {
     XLSX.writeFile(wb, fileName);
     this.addAuditLog('ADMIN', 'Admin', `Xuất Excel tổng hợp: ${fileName}`);
     this.showToast(`Đã xuất thành công file Excel (${matched.length} bản ghi)!`, 'success');
+  }
+
+  // Mở modal xem lịch sử các ngày đã nộp của riêng 1 đội trong Admin
+  async openAdminTeamHistoryModal(teamName, pushHistory = true) {
+    if (!this.modalAdminViewReport || !this.adminModalReportContent) return;
+    this.modalAdminViewReport.classList.remove('hidden');
+    if (pushHistory) {
+      try {
+        history.pushState({ modal: 'admin_report' }, '');
+      } catch (e) {}
+    }
+
+    const teamDisplay = this.formatTeamDisplayName(teamName);
+    if (this.adminModalReportTitle) {
+      this.adminModalReportTitle.innerHTML = `<i class="fa-solid fa-clock-rotate-left text-amber-400"></i> Lịch Sử Báo Cáo - ${teamDisplay}`;
+    }
+
+    this.adminModalReportContent.innerHTML = `
+      <div class="py-10 text-center text-slate-500 text-sm">
+        <i class="fa-solid fa-spinner fa-spin text-2xl text-emerald-600 mb-2"></i>
+        <div>Đang tải danh sách báo cáo của ${teamDisplay}...</div>
+      </div>
+    `;
+
+    let allReports = window.syncManager ? window.syncManager.getLocalReports() : [];
+    if (window.syncManager && window.syncManager.isOnline) {
+      try {
+        allReports = await window.syncManager.fetchReportsFromFirestore(teamName);
+      } catch (e) {}
+    }
+
+    const teamReports = allReports
+      .filter(r => r.teamId === teamName)
+      .sort((a, b) => (b.reportDate || '').localeCompare(a.reportDate || ''));
+
+    const renderList = (filterDate = '') => {
+      const filtered = filterDate
+        ? teamReports.filter(r => r.reportDate === filterDate)
+        : teamReports;
+
+      const listHtml = filtered.length === 0
+        ? `<div class="py-10 text-center text-slate-400 text-sm italic">Không có báo cáo nào${filterDate ? ` cho ngày ${this.formatDateVN(filterDate)}` : ''}.</div>`
+        : filtered.map((rep, idx) => {
+            const tot = rep.totals || { caoNgay: 0, vang: 0, thieu: 0, choang: 0 };
+            const otherCount = (rep.otherTasks || []).length;
+            const timeStr = this.formatDateTimeVN(rep.syncedAt || rep.updatedAt);
+            return `
+              <div class="p-3 bg-white border border-slate-200 rounded-xl flex flex-wrap items-center justify-between gap-2 hover:border-emerald-300 transition">
+                <div>
+                  <div class="font-bold text-sm text-slate-800 flex items-center gap-2">
+                    <span class="text-emerald-700"><i class="fa-regular fa-calendar"></i> ${rep.reportDateVN || this.formatDateVN(rep.reportDate)}</span>
+                    <span class="text-[11px] font-medium text-slate-500">• ${rep.reporter || 'Đội trưởng'}</span>
+                  </div>
+                  <div class="text-xs text-slate-500 mt-1">
+                    Cạo/ngày: <b class="text-emerald-700">${tot.caoNgay}</b> •
+                    Vắng: <b class="text-rose-600">${tot.vang}</b> •
+                    Thiếu: <b class="text-amber-600">${tot.thieu}</b> •
+                    Choàng: <b class="text-slate-700">${tot.choang}</b> •
+                    Việc khác: <b class="text-slate-700">${otherCount}</b>
+                  </div>
+                  ${timeStr ? `<div class="text-[11px] text-slate-400 mt-0.5">Cập nhật: ${timeStr}</div>` : ''}
+                </div>
+                <button type="button" data-hist-idx="${idx}" class="btn-open-hist-day bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3 py-1.5 rounded-lg shadow-sm transition shrink-0">
+                  Xem chi tiết
+                </button>
+              </div>
+            `;
+          }).join('');
+
+      const listContainer = document.getElementById('admin-team-hist-list');
+      if (listContainer) {
+        listContainer.innerHTML = listHtml;
+        listContainer.querySelectorAll('.btn-open-hist-day').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const rep = filtered[parseInt(btn.getAttribute('data-hist-idx'), 10)];
+            if (!rep) return;
+            this.openAdminViewReportModal(rep, false);
+            const backBar = document.createElement('div');
+            backBar.className = 'mb-3';
+            backBar.innerHTML = `
+              <button type="button" class="inline-flex items-center gap-1.5 text-xs font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-3 py-1.5 rounded-lg transition">
+                <i class="fa-solid fa-arrow-left"></i> Quay lại danh sách ngày (${teamDisplay})
+              </button>
+            `;
+            backBar.querySelector('button').addEventListener('click', () => {
+              this.openAdminTeamHistoryModal(teamName, false);
+            });
+            this.adminModalReportContent.prepend(backBar);
+          });
+        });
+      }
+    };
+
+    this.adminModalReportContent.innerHTML = `
+      <div class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <div class="flex items-center gap-2">
+            <label class="text-xs font-bold text-slate-600">Lọc theo ngày:</label>
+            <input type="date" id="admin-team-hist-date" class="border border-slate-300 rounded-lg px-2.5 py-1 text-xs font-bold text-slate-800 bg-white outline-none focus:ring-2 focus:ring-emerald-500">
+            <button type="button" id="btn-admin-team-hist-all" class="text-xs font-semibold bg-slate-200 hover:bg-slate-300 text-slate-700 px-2.5 py-1 rounded-lg transition">Tất cả (${teamReports.length})</button>
+          </div>
+        </div>
+        <div id="admin-team-hist-list" class="space-y-2.5"></div>
+      </div>
+    `;
+
+    const dateInp = document.getElementById('admin-team-hist-date');
+    const btnAll = document.getElementById('btn-admin-team-hist-all');
+    if (dateInp) {
+      dateInp.addEventListener('change', (e) => renderList(e.target.value));
+    }
+    if (btnAll) {
+      btnAll.addEventListener('click', () => {
+        if (dateInp) dateInp.value = '';
+        renderList('');
+      });
+    }
+    renderList('');
   }
 
   // Mở modal xem chi tiết báo cáo từ Admin
