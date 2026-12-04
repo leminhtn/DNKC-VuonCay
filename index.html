@@ -1238,32 +1238,30 @@
   <div id="toast-container" class="fixed top-4 right-4 z-50 space-y-2 pointer-events-none"></div>
 
   <!-- Script ứng dụng -->
-  <script src="firebase-config.js?v=52.0"></script>
+  <script src="firebase-config.js?v=53.0"></script>
   <script src="rain-report.js?v=1.9"></script>
-  <script src="app.js?v=52.0"></script>
+  <script src="app.js?v=53.0"></script>
   <script>
-    // Đăng ký Service Worker và tự động cập nhật ngay lập tức khi máy chủ có bản mới
+    // Đăng ký Service Worker an toàn (chống vòng lặp reload liên tục trên điện thoại)
     if ('serviceWorker' in navigator) {
+      const hadController = !!navigator.serviceWorker.controller;
+      setTimeout(() => {
+        try { sessionStorage.removeItem('dnkc_sw_reloaded'); } catch (e) {}
+      }, 8000);
+
       navigator.serviceWorker.register('./sw.js').then(reg => {
-        reg.update();
-        reg.addEventListener('updatefound', () => {
-          const newWorker = reg.installing;
-          if (newWorker) {
-            newWorker.addEventListener('statechange', () => {
-              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                window.location.reload();
-              }
-            });
-          }
-        });
+        reg.update().catch(() => {});
       }).catch(err => console.log('ServiceWorker error:', err));
 
       let refreshing = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!refreshing) {
-          refreshing = true;
-          window.location.reload();
-        }
+        try {
+          if (hadController && !refreshing && sessionStorage.getItem('dnkc_sw_reloaded') !== '1') {
+            refreshing = true;
+            sessionStorage.setItem('dnkc_sw_reloaded', '1');
+            window.location.reload();
+          }
+        } catch (e) {}
       });
     }
   </script>
