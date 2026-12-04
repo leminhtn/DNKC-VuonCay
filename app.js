@@ -358,12 +358,33 @@ class AppController {
       });
     }
 
-    // Gắn sự kiện chuyển đổi công việc (Báo Cáo Sản Xuất <-> Báo Cáo Lượng Mưa)
-    document.querySelectorAll('.client-task-btn').forEach(btn => {
+    // Gắn sự kiện cây thư mục công việc (Icon Đội & Breadcrumb)
+    const clientMenuBtn = document.getElementById('btn-client-menu-toggle');
+    const clientBreadcrumbBtn = document.getElementById('btn-client-breadcrumb-menu');
+    const clientTreeMenu = document.getElementById('client-tree-menu');
+    const clientMenuWrapper = document.getElementById('client-menu-wrapper');
+
+    const toggleClientTree = (e) => {
+      e.stopPropagation();
+      if (clientTreeMenu) clientTreeMenu.classList.toggle('hidden');
+    };
+    if (clientMenuBtn) clientMenuBtn.addEventListener('click', toggleClientTree);
+    if (clientBreadcrumbBtn) clientBreadcrumbBtn.addEventListener('click', toggleClientTree);
+
+    document.querySelectorAll('.client-tree-btn, .client-task-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const task = btn.getAttribute('data-client-task');
         this.switchClientTask(task);
+        if (clientTreeMenu) clientTreeMenu.classList.add('hidden');
       });
+    });
+
+    document.addEventListener('click', (e) => {
+      if (clientTreeMenu && !clientTreeMenu.classList.contains('hidden')) {
+        if (clientMenuWrapper && !clientMenuWrapper.contains(e.target) && (!clientBreadcrumbBtn || !clientBreadcrumbBtn.contains(e.target))) {
+          clientTreeMenu.classList.add('hidden');
+        }
+      }
     });
 
     // Gắn sự kiện các chức năng Admin
@@ -911,19 +932,29 @@ class AppController {
     this.activeClientTask = taskName;
     const prodSection = document.getElementById('client-task-production');
     const rainSection = document.getElementById('client-task-rain');
+    const otherSection = document.getElementById('client-task-other');
     const mobileBar = document.getElementById('mobile-production-bar');
+    const activeLabel = document.getElementById('client-active-task-label');
 
-    document.querySelectorAll('.client-task-btn').forEach(btn => {
+    const labelMap = {
+      production: 'Báo Cáo Sản Xuất',
+      rain: 'Báo Cáo Lượng Mưa',
+      other: 'Hạng Mục Khác'
+    };
+    if (activeLabel) activeLabel.textContent = labelMap[taskName] || 'Báo Cáo Sản Xuất';
+
+    document.querySelectorAll('.client-tree-btn').forEach(btn => {
       const isTarget = btn.getAttribute('data-client-task') === taskName;
       if (isTarget) {
-        btn.className = 'client-task-btn active px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow-sm flex items-center gap-1.5 whitespace-nowrap transition';
+        btn.className = 'client-tree-btn w-full text-left px-2.5 py-2 rounded-lg font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center gap-2 transition';
       } else {
-        btn.className = 'client-task-btn px-3.5 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:bg-sky-50 hover:text-sky-700 hover:border-sky-300 flex items-center gap-1.5 whitespace-nowrap transition';
+        btn.className = 'client-tree-btn w-full text-left px-2.5 py-2 rounded-lg font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-800 border border-transparent flex items-center gap-2 transition';
       }
     });
 
     if (taskName === 'rain') {
       if (prodSection) prodSection.classList.add('hidden');
+      if (otherSection) otherSection.classList.add('hidden');
       if (rainSection) rainSection.classList.remove('hidden');
       if (mobileBar) mobileBar.classList.add('hidden');
       if (window.RainReportManager) {
@@ -931,9 +962,15 @@ class AppController {
         const mode = (this.currentUser && this.currentUser.role === 'admin') ? 'admin' : 'client';
         window.RainReportManager.mount('client-rain-root', { mode, team: teamName });
       }
+    } else if (taskName === 'other') {
+      if (prodSection) prodSection.classList.add('hidden');
+      if (rainSection) rainSection.classList.add('hidden');
+      if (otherSection) otherSection.classList.remove('hidden');
+      if (mobileBar) mobileBar.classList.add('hidden');
     } else {
       if (prodSection) prodSection.classList.remove('hidden');
       if (rainSection) rainSection.classList.add('hidden');
+      if (otherSection) otherSection.classList.add('hidden');
       if (mobileBar) mobileBar.classList.remove('hidden');
     }
   }
@@ -2238,6 +2275,31 @@ class AppController {
   }
 
   bindAdminEvents() {
+    // Cây thư mục Admin ngay tại Icon Admin
+    const adminMenuBtn = document.getElementById('btn-admin-menu-toggle');
+    const adminTreeMenu = document.getElementById('admin-tree-menu');
+    const adminMenuWrapper = document.getElementById('admin-menu-wrapper');
+
+    if (adminMenuBtn && adminTreeMenu) {
+      adminMenuBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        adminTreeMenu.classList.toggle('hidden');
+      });
+      document.addEventListener('click', (e) => {
+        if (!adminTreeMenu.classList.contains('hidden') && adminMenuWrapper && !adminMenuWrapper.contains(e.target)) {
+          adminTreeMenu.classList.add('hidden');
+        }
+      });
+    }
+
+    document.querySelectorAll('.admin-tree-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tab = btn.getAttribute('data-admin-tree-tab');
+        this.switchAdminTab(tab);
+        if (adminTreeMenu) adminTreeMenu.classList.add('hidden');
+      });
+    });
+
     // Chuyển tab Admin
     if (this.adminTabBtns) {
       this.adminTabBtns.forEach(btn => {
@@ -2422,6 +2484,14 @@ class AppController {
         }
       });
     }
+
+    document.querySelectorAll('.admin-tree-btn').forEach(btn => {
+      if (btn.getAttribute('data-admin-tree-tab') === tabName) {
+        btn.className = 'admin-tree-btn w-full text-left px-2.5 py-1.5 rounded-lg font-bold bg-emerald-600 text-white flex items-center gap-2 transition';
+      } else {
+        btn.className = 'admin-tree-btn w-full text-left px-2.5 py-1.5 rounded-lg font-semibold text-slate-300 hover:bg-slate-800 hover:text-white flex items-center gap-2 transition';
+      }
+    });
 
     if (this.adminTabPanes) {
       this.adminTabPanes.forEach(pane => {
