@@ -226,8 +226,8 @@
                   <button type="button" data-client-task="other"
                     class="client-tree-btn w-full text-left px-2.5 py-2 rounded-lg font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-800 border border-transparent flex items-center gap-2 transition">
                     <span class="text-slate-300 font-mono text-[11px]">└─</span>
-                    <i class="fa-solid fa-folder-plus text-amber-500"></i>
-                    <span>Hạng Mục Khác</span>
+                    <i class="fa-solid fa-seedling text-amber-600"></i>
+                    <span>Thu Hoạch Mì 2026</span>
                   </button>
                 </div>
               </div>
@@ -425,17 +425,9 @@
         <div id="client-rain-root"></div>
       </div>
 
-      <!-- CÔNG VIỆC 3: HẠNG MỤC KHÁC -->
+      <!-- CÔNG VIỆC 3: HẠNG MỤC KHÁC (THU HOẠCH MÌ 2026) -->
       <div id="client-task-other" class="hidden">
-        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center space-y-3">
-          <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center text-2xl border border-amber-200">
-            <i class="fa-solid fa-folder-plus"></i>
-          </div>
-          <h3 class="font-bold text-base text-slate-800 uppercase">Hạng Mục Khác</h3>
-          <p class="text-xs text-slate-500 max-w-md mx-auto">
-            Khu vực dành cho các hạng mục công việc mở rộng trong thời gian tới (bón phân, kiểm tra kỹ thuật, vật tư...).
-          </p>
-        </div>
+        <div id="client-cassava-root"></div>
       </div>
     </main>
 
@@ -563,8 +555,8 @@
                     <button type="button" data-admin-tree-tab="other"
                       class="admin-tree-btn w-full text-left px-2.5 py-1.5 rounded-lg font-semibold text-slate-300 hover:bg-slate-800 hover:text-white flex items-center gap-2 transition">
                       <span class="text-slate-500 font-mono text-[11px]">└─</span>
-                      <i class="fa-solid fa-folder-plus text-amber-400"></i>
-                      <span>Hạng Mục Mở Rộng</span>
+                      <i class="fa-solid fa-seedling text-amber-400"></i>
+                      <span>Thu Hoạch Mì 2026</span>
                     </button>
                   </div>
                 </div>
@@ -932,17 +924,9 @@
         <div id="admin-rain-root"></div>
       </section>
 
-      <!-- TAB 7: HẠNG MỤC KHÁC -->
+      <!-- TAB 7: HẠNG MỤC KHÁC (THU HOẠCH MÌ 2026) -->
       <section id="pane-admin-other" class="admin-tab-pane hidden space-y-6">
-        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center space-y-3">
-          <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center text-2xl border border-amber-200">
-            <i class="fa-solid fa-folder-plus"></i>
-          </div>
-          <h3 class="font-bold text-base text-slate-800 uppercase">Hạng Mục Khác</h3>
-          <p class="text-xs text-slate-500 max-w-md mx-auto">
-            Khu vực dành cho các hạng mục quản trị mở rộng trong thời gian tới.
-          </p>
-        </div>
+        <div id="admin-cassava-root"></div>
       </section>
 
     </main>
@@ -1238,9 +1222,10 @@
   <div id="toast-container" class="fixed top-4 right-4 z-50 space-y-2 pointer-events-none"></div>
 
   <!-- Script ứng dụng -->
-  <script src="firebase-config.js?v=53.0"></script>
+  <script src="firebase-config.js?v=54.0"></script>
   <script src="rain-report.js?v=1.9"></script>
-  <script src="app.js?v=53.0"></script>
+  <script src="cassava-report.js?v=1.2"></script>
+  <script src="app.js?v=54.0"></script>
   <script>
     // Đăng ký Service Worker an toàn (chống vòng lặp reload liên tục trên điện thoại)
     if ('serviceWorker' in navigator) {

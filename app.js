@@ -939,7 +939,7 @@ class AppController {
     const labelMap = {
       production: 'Báo Cáo Sản Xuất',
       rain: 'Báo Cáo Lượng Mưa',
-      other: 'Hạng Mục Khác'
+      other: 'Thu Hoạch Mì 2026'
     };
     if (activeLabel) activeLabel.textContent = labelMap[taskName] || 'Báo Cáo Sản Xuất';
 
@@ -967,6 +967,11 @@ class AppController {
       if (rainSection) rainSection.classList.add('hidden');
       if (otherSection) otherSection.classList.remove('hidden');
       if (mobileBar) mobileBar.classList.add('hidden');
+      if (window.CassavaReportManager) {
+        const teamName = this.currentUser ? this.currentUser.team : 'Đội 02';
+        const mode = (this.currentUser && this.currentUser.role === 'admin') ? 'admin' : 'client';
+        window.CassavaReportManager.mount('client-cassava-root', { mode, team: teamName });
+      }
     } else {
       if (prodSection) prodSection.classList.remove('hidden');
       if (rainSection) rainSection.classList.add('hidden');
@@ -2516,6 +2521,10 @@ class AppController {
     } else if (tabName === 'rain') {
       if (window.RainReportManager) {
         window.RainReportManager.mount('admin-rain-root', { mode: 'admin', team: 'ADMIN' });
+      }
+    } else if (tabName === 'other') {
+      if (window.CassavaReportManager) {
+        window.CassavaReportManager.mount('admin-cassava-root', { mode: 'admin', team: 'ADMIN' });
       }
     }
   }
