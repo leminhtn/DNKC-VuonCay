@@ -10,16 +10,22 @@
 
   class CassavaReportController {
     constructor() {
-      this.needsCloudClear = false;
-      if (!localStorage.getItem('dnkc_cassava_clear_draft_v1')) {
+      this.needsCloudClear = !localStorage.getItem('dnkc_cassava_clear_draft_v2');
+      if (this.needsCloudClear) {
         localStorage.removeItem(STORAGE_KEY);
-        localStorage.setItem('dnkc_cassava_clear_draft_v1', '1');
-        this.needsCloudClear = true;
       }
       this.rows = this.loadRows();
       this.filterTeam = 'ALL';
       this.mountedContainers = new Map();
       this.cloudLoaded = false;
+
+      if (window.syncManager && typeof window.syncManager.subscribe === 'function') {
+        window.syncManager.subscribe((type) => {
+          if (type === 'firebase_initialized') {
+            this.loadFromCloudIfNeeded();
+          }
+        });
+      }
     }
 
     loadRows() {
@@ -57,11 +63,10 @@
     }
 
     async loadFromCloudIfNeeded() {
-      if (this.cloudLoaded) return;
+      if (this.cloudLoaded && !this.needsCloudClear) return;
       if (window.syncManager && window.syncManager.isOnline && window.syncManager.isInitialized && window.syncManager.db) {
         try {
           if (this.needsCloudClear) {
-            this.needsCloudClear = false;
             this.rows = [];
             this.saveRowsLocal();
             await window.syncManager.withTimeout(
@@ -71,6 +76,8 @@
               }),
               4000
             );
+            this.needsCloudClear = false;
+            localStorage.setItem('dnkc_cassava_clear_draft_v2', '1');
             this.cloudLoaded = true;
             this.refreshAllMounted();
             return;
@@ -208,6 +215,10 @@
               <button type="button" data-cassava-action="export-image"
                 class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow-sm transition active:scale-95">
                 <i class="fa-solid fa-image"></i> Xuất Ảnh
+              </button>
+              <button type="button" data-cassava-action="clear-all" title="Xóa toàn bộ dữ liệu Thu Hoạch Mì"
+                class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 transition">
+                <i class="fa-solid fa-trash-can"></i> Xóa tất cả
               </button>
             </div>
           </div>
@@ -401,6 +412,23 @@
       const btnImg = container.querySelector('[data-cassava-action="export-image"]');
       if (btnImg) {
         btnImg.addEventListener('click', () => this.exportImage(isAdmin, userTeam));
+      }
+
+      const btnClearAll = container.querySelector('[data-cassava-action="clear-all"]');
+      if (btnClearAll) {
+        btnClearAll.addEventListener('click', async () => {
+          const targetLabel = isAdmin ? 'toàn bộ 3 đội' : formatTeamLabel(userTeam);
+          if (!confirm(`Bạn có chắc muốn xóa tất cả dữ liệu Thu Hoạch Mì của ${targetLabel} không?`)) return;
+          if (isAdmin && this.filterTeam === 'ALL') {
+            this.rows = [];
+          } else {
+            const targetTeam = isAdmin ? this.filterTeam : userTeam;
+            this.rows = this.rows.filter(r => r.team !== targetTeam);
+          }
+          await this.syncToCloud();
+          this.refreshAllMounted();
+          this.notify('Đã xóa sạch dữ liệu Thu Hoạch Mì!', 'info');
+        });
       }
     }
 
