@@ -217,6 +217,10 @@
                 class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow-sm transition active:scale-95">
                 <i class="fa-solid fa-plus"></i> Thêm dòng
               </button>
+              <button type="button" data-cassava-action="save-all"
+                class="bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg flex items-center gap-1.5 shadow-sm transition active:scale-95">
+                <i class="fa-solid fa-floppy-disk"></i> Lưu dữ liệu
+              </button>
               <input type="file" data-cassava-role="import-file" accept=".xlsx,.xls,.csv" class="hidden">
               <button type="button" data-cassava-action="import-excel"
                 class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 transition">
@@ -499,6 +503,27 @@
           this.notify('Đã xóa dòng Thu Hoạch Mì', 'info');
         });
       });
+
+      const btnSaveAll = container.querySelector('[data-cassava-action="save-all"]');
+      if (btnSaveAll) {
+        btnSaveAll.addEventListener('click', async () => {
+          container.querySelectorAll('[data-cassava-idx]').forEach(el => {
+            const idx = parseInt(el.getAttribute('data-cassava-idx'), 10);
+            const field = el.getAttribute('data-cassava-field');
+            if (this.rows[idx] && field) {
+              this.rows[idx][field] = el.value;
+            }
+          });
+          this.saveRowsLocal();
+          await this.syncToCloud();
+          this.refreshAllMounted();
+          if (window.syncManager && window.syncManager.isOnline && window.syncManager.isInitialized) {
+            this.notify('Đã lưu và đồng bộ dữ liệu Thu Hoạch Mì 2026 lên Firebase!', 'success');
+          } else {
+            this.notify('Đã lưu dữ liệu Thu Hoạch Mì 2026 trên thiết bị!', 'success');
+          }
+        });
+      }
 
       const btnExcel = container.querySelector('[data-cassava-action="export-excel"]');
       if (btnExcel) {
