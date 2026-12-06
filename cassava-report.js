@@ -1,6 +1,6 @@
-// cassava-report.js - Module Thu Hoạch Mì 2026 (Hạng Mục Khác)
+// cassava-report.js - Module Thu Hoạch Mì 2026 (Hạng Mục Khác - Mẫu 12 cột chuẩn)
 (function () {
-  const STORAGE_KEY = 'dnkc_cassava_2026_v1';
+  const STORAGE_KEY = 'dnkc_cassava_2026_v2';
   const TEAMS = ['Đội 01', 'Đội 02', 'Đội 03'];
 
   function formatTeamLabel(team) {
@@ -10,10 +10,6 @@
 
   class CassavaReportController {
     constructor() {
-      this.needsCloudClear = !localStorage.getItem('dnkc_cassava_clear_draft_v2');
-      if (this.needsCloudClear) {
-        localStorage.removeItem(STORAGE_KEY);
-      }
       this.rows = this.loadRows();
       this.filterTeam = 'ALL';
       this.mountedContainers = new Map();
@@ -50,7 +46,7 @@
       if (window.syncManager && window.syncManager.isOnline && window.syncManager.isInitialized && window.syncManager.db) {
         try {
           await window.syncManager.withTimeout(
-            window.syncManager.db.collection('cassava_harvest_2026').doc('main').set({
+            window.syncManager.db.collection('cassava_harvest_2026').doc('v2_main').set({
               rows: this.rows,
               updatedAt: new Date().toISOString()
             }),
@@ -63,27 +59,11 @@
     }
 
     async loadFromCloudIfNeeded() {
-      if (this.cloudLoaded && !this.needsCloudClear) return;
+      if (this.cloudLoaded) return;
       if (window.syncManager && window.syncManager.isOnline && window.syncManager.isInitialized && window.syncManager.db) {
         try {
-          if (this.needsCloudClear) {
-            this.rows = [];
-            this.saveRowsLocal();
-            await window.syncManager.withTimeout(
-              window.syncManager.db.collection('cassava_harvest_2026').doc('main').set({
-                rows: [],
-                updatedAt: new Date().toISOString()
-              }),
-              4000
-            );
-            this.needsCloudClear = false;
-            localStorage.setItem('dnkc_cassava_clear_draft_v2', '1');
-            this.cloudLoaded = true;
-            this.refreshAllMounted();
-            return;
-          }
           const doc = await window.syncManager.withTimeout(
-            window.syncManager.db.collection('cassava_harvest_2026').doc('main').get(),
+            window.syncManager.db.collection('cassava_harvest_2026').doc('v2_main').get(),
             4000
           );
           this.cloudLoaded = true;
@@ -99,20 +79,33 @@
       }
     }
 
-    calcYield(dienTich, sanLuong) {
-      const area = parseFloat(dienTich) || 0;
+    calcAmount(sanLuong, donGia) {
       const qty = parseFloat(sanLuong) || 0;
-      if (area <= 0) return 0; // IFERROR(F/E, 0)
-      return qty / area;
+      const price = parseFloat(donGia) || 0;
+      if (qty <= 0 || price <= 0) return 0;
+      return Math.round(qty * price);
     }
 
     fmtNum(val, decimals = 2) {
       const n = parseFloat(val);
       if (!isFinite(n) || n === 0) return '-';
-      return n.toLocaleString('vi-VN', {
+      return n.toLocaleString('en-US', {
         minimumFractionDigits: 0,
         maximumFractionDigits: decimals
       });
+    }
+
+    fmtInt(val) {
+      const n = parseFloat(val);
+      if (!isFinite(n) || n === 0) return '-';
+      return Math.round(n).toLocaleString('en-US');
+    }
+
+    fmtDateVN(isoDate) {
+      if (!isoDate) return '';
+      const parts = String(isoDate).split('-');
+      if (parts.length !== 3) return isoDate;
+      return `${parts[2]}/${parts[1]}/${parts[0]}`;
     }
 
     escapeHtml(str) {
@@ -164,13 +157,38 @@
       const { isAdmin, userTeam } = ctx;
       const visible = this.getVisibleRows(isAdmin, userTeam);
 
-      let totalArea = 0;
       let totalQty = 0;
+      let totalAmount = 0;
+      const groupMap = new Map();
       visible.forEach(r => {
-        totalArea += parseFloat(r.dienTich) || 0;
-        totalQty += parseFloat(r.sanLuong) || 0;
+        const qty = parseFloat(r.sanLuong) || 0;
+        const amt = this.calcAmount(r.sanLuong, r.donGia);
+        totalQty += qty;
+        totalAmount += amt;
+
+        const loKey = String(r.lo || '').trim();
+        const thuaKey = String(r.thua || '').trim();
+        const key = `${r.team || ''}||${loKey}||${thuaKey}`;
+        if (!groupMap.has(key)) {
+          groupMap.set(key, {
+            team: r.team || '',
+            lo: loKey,
+            thua: thuaKey,
+            dienTich: parseFloat(r.dienTich) || 0,
+            trips: 0,
+            sanLuong: 0,
+            thanhTien: 0
+          });
+        }
+        const g = groupMap.get(key);
+        const rowArea = parseFloat(r.dienTich) || 0;
+        if (rowArea > 0 && g.dienTich === 0) g.dienTich = rowArea;
+        g.trips += 1;
+        g.sanLuong += qty;
+        g.thanhTien += amt;
       });
-      const avgYield = this.calcYield(totalArea, totalQty);
+      const lotGroups = Array.from(groupMap.values());
+      const totalGroupArea = lotGroups.reduce((s, g) => s + (g.dienTich || 0), 0);
 
       const defaultTeamForNew = isAdmin ? (this.filterTeam !== 'ALL' ? this.filterTeam : 'Đội 01') : userTeam;
 
@@ -184,7 +202,7 @@
               </span>
               <div>
                 <h2 class="font-bold text-slate-800 text-sm sm:text-base uppercase">Thu Hoạch Mì 2026</h2>
-                <p class="text-[11px] text-slate-500">Năng suất (kg/ha) = Sản lượng / Diện tích (tự động xử lý chia 0)</p>
+                <p class="text-[11px] text-slate-500">Thành tiền (Riel) = Sản lượng (Tấn) × Đơn giá (Riel)</p>
               </div>
             </div>
 
@@ -226,84 +244,174 @@
           <!-- Thống kê nhanh -->
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
-              <div class="text-[11px] font-semibold text-slate-400 uppercase">Tổng Diện Tích</div>
-              <div class="text-lg font-black text-emerald-700 mt-0.5">${this.fmtNum(totalArea)} <span class="text-xs font-semibold text-slate-500">ha</span></div>
-            </div>
-            <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
               <div class="text-[11px] font-semibold text-slate-400 uppercase">Tổng Sản Lượng</div>
-              <div class="text-lg font-black text-amber-700 mt-0.5">${this.fmtNum(totalQty)} <span class="text-xs font-semibold text-slate-500">kg</span></div>
+              <div class="text-lg font-black text-emerald-700 mt-0.5">${this.fmtNum(totalQty)} <span class="text-xs font-semibold text-slate-500">Tấn</span></div>
             </div>
             <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
-              <div class="text-[11px] font-semibold text-slate-400 uppercase">Năng Suất Bình Quân</div>
-              <div class="text-lg font-black text-sky-700 mt-0.5">${this.fmtNum(avgYield)} <span class="text-xs font-semibold text-slate-500">kg/ha</span></div>
+              <div class="text-[11px] font-semibold text-slate-400 uppercase">Tổng Thành Tiền</div>
+              <div class="text-lg font-black text-amber-700 mt-0.5">${this.fmtInt(totalAmount)} <span class="text-xs font-semibold text-slate-500">Riel</span></div>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+              <div class="text-[11px] font-semibold text-slate-400 uppercase">Số Chuyến / Dòng</div>
+              <div class="text-lg font-black text-sky-700 mt-0.5">${visible.length} <span class="text-xs font-semibold text-slate-500">chuyến</span></div>
             </div>
           </div>
 
-          <!-- Bảng nhập liệu Thu Hoạch Mì 2026 -->
+          <!-- Tổng sản lượng theo Lô + Thửa + Diện tích -->
+          <div class="bg-white rounded-xl shadow-sm border border-emerald-200 overflow-hidden">
+            <div class="bg-emerald-900 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+              <div class="font-bold text-xs uppercase flex items-center gap-2">
+                <i class="fa-solid fa-layer-group text-emerald-300"></i>
+                <span>Tổng Sản Lượng Theo Lô + Thửa + Diện Tích</span>
+              </div>
+              <span class="text-[11px] text-emerald-200">${lotGroups.length} lô/thửa</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs border-collapse">
+                <thead>
+                  <tr class="bg-emerald-50 text-emerald-900 font-bold text-center border-b border-slate-200">
+                    <th class="p-2 border-r border-slate-200">Tên Đội</th>
+                    <th class="p-2 border-r border-slate-200">Tên Lô</th>
+                    <th class="p-2 border-r border-slate-200">Thửa</th>
+                    <th class="p-2 border-r border-slate-200">Diện tích (ha)</th>
+                    <th class="p-2 border-r border-slate-200">Số chuyến</th>
+                    <th class="p-2 border-r border-slate-200">Tổng sản lượng (Tấn)</th>
+                    <th class="p-2 border-r border-slate-200">Năng suất (Tấn/ha)</th>
+                    <th class="p-2">Tổng thành tiền (Riel)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${lotGroups.length === 0 ? `
+                    <tr>
+                      <td colspan="8" class="p-4 text-center text-slate-400 italic">Chưa có dữ liệu tổng hợp theo Lô + Thửa.</td>
+                    </tr>
+                  ` : lotGroups.map(g => {
+                    const yld = g.dienTich > 0 ? (g.sanLuong / g.dienTich) : 0;
+                    return `
+                      <tr class="border-b border-slate-100 hover:bg-slate-50 text-center">
+                        <td class="p-2 border-r border-slate-200 font-semibold text-slate-700">${this.escapeHtml(g.team || '-')}</td>
+                        <td class="p-2 border-r border-slate-200 font-bold text-slate-800">${this.escapeHtml(g.lo || '-')}</td>
+                        <td class="p-2 border-r border-slate-200 font-bold text-slate-800">${this.escapeHtml(g.thua || '-')}</td>
+                        <td class="p-2 border-r border-slate-200">${this.fmtNum(g.dienTich)}</td>
+                        <td class="p-2 border-r border-slate-200 text-slate-600">${g.trips}</td>
+                        <td class="p-2 border-r border-slate-200 font-extrabold text-emerald-700">${this.fmtNum(g.sanLuong)}</td>
+                        <td class="p-2 border-r border-slate-200 font-semibold text-sky-700">${this.fmtNum(yld)}</td>
+                        <td class="p-2 font-bold text-amber-700">${this.fmtInt(g.thanhTien)}</td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+                ${lotGroups.length > 0 ? `
+                  <tfoot>
+                    <tr class="bg-amber-50 font-extrabold text-slate-900 border-t border-slate-300 text-center">
+                      <td colspan="3" class="p-2 border-r border-slate-200">Tổng cộng</td>
+                      <td class="p-2 border-r border-slate-200">${this.fmtNum(totalGroupArea)}</td>
+                      <td class="p-2 border-r border-slate-200">${visible.length}</td>
+                      <td class="p-2 border-r border-slate-200 text-emerald-800">${this.fmtNum(totalQty)}</td>
+                      <td class="p-2 border-r border-slate-200 text-sky-800">${this.fmtNum(totalGroupArea > 0 ? totalQty / totalGroupArea : 0)}</td>
+                      <td class="p-2 text-amber-800">${this.fmtInt(totalAmount)}</td>
+                    </tr>
+                  </tfoot>
+                ` : ''}
+              </table>
+            </div>
+          </div>
+
+          <!-- Bảng nhập liệu Thu Hoạch Mì 2026 (12 cột theo mẫu) -->
           <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
             <div class="overflow-x-auto">
               <table class="w-full text-xs border-collapse">
                 <thead>
-                  <tr style="background-color: #b7e1a1;" class="text-red-600 font-bold text-center border-b border-slate-400">
-                    <th class="p-2.5 border-r border-slate-400 min-w-[130px]">Tên Đội</th>
-                    <th class="p-2.5 border-r border-slate-400 min-w-[80px]">Lô</th>
-                    <th class="p-2.5 border-r border-slate-400 min-w-[85px]">Thửa số</th>
-                    <th class="p-2.5 border-r border-slate-400 min-w-[100px]">Diện tích<br>(ha)</th>
-                    <th class="p-2.5 border-r border-slate-400 min-w-[110px]">Sản lượng<br>(kg)</th>
-                    <th class="p-2.5 border-r border-slate-400 min-w-[120px]">Ngày thực hiện</th>
-                    <th class="p-2.5 border-r border-slate-400 min-w-[110px]">Năng suất<br>(kg/ha)</th>
-                    <th class="p-2.5 w-12">Xóa</th>
+                  <tr style="background-color: #b8dce8;" class="text-slate-900 font-bold text-center border-b border-slate-400">
+                    <th class="p-2 border-r border-slate-400 min-w-[95px]">Tên Đội</th>
+                    <th class="p-2 border-r border-slate-400 min-w-[70px]">Tên Lô</th>
+                    <th class="p-2 border-r border-slate-400 min-w-[65px]">Thửa</th>
+                    <th class="p-2 border-r border-slate-400 min-w-[80px]">Diện tích</th>
+                    <th class="p-2 border-r border-slate-400 min-w-[80px]">Giống</th>
+                    <th class="p-2 border-r border-slate-400 min-w-[115px]">Ngày thu hoạch</th>
+                    <th class="p-2 border-r border-slate-400 min-w-[75px]">Xe chở</th>
+                    <th class="p-2 border-r border-slate-400 min-w-[90px]">Sản lượng<br>(Tấn)</th>
+                    <th class="p-2 border-r border-slate-400 min-w-[95px]">Đơn giá<br>(Riel)</th>
+                    <th class="p-2 border-r border-slate-400 min-w-[110px]">Thành tiền<br>(Riel)</th>
+                    <th class="p-2 border-r border-slate-400 min-w-[110px]">Nhóm thu hoạch</th>
+                    <th class="p-2 border-r border-slate-400 min-w-[120px]">Ghi chú</th>
+                    <th class="p-2 w-10">Xóa</th>
                   </tr>
                 </thead>
                 <tbody>
                   ${visible.length === 0 ? `
                     <tr>
-                      <td colspan="8" class="p-8 text-center text-slate-400 italic">
-                        Chưa có dữ liệu Thu Hoạch Mì 2026. Bấm <b>"+ Thêm dòng"</b> để bắt đầu nhập liệu.
+                      <td colspan="13" class="p-8 text-center text-slate-400 italic">
+                        Chưa có dữ liệu Thu Hoạch Mì 2026. Bấm <b>"+ Thêm dòng"</b> hoặc <b>"Import Excel"</b> để nhập dữ liệu.
                       </td>
                     </tr>
                   ` : visible.map(row => {
-                    const yld = this.calcYield(row.dienTich, row.sanLuong);
+                    const amount = this.calcAmount(row.sanLuong, row.donGia);
                     return `
                       <tr class="border-b border-slate-200 hover:bg-slate-50 text-center">
-                        <td class="p-1.5 border-r border-slate-200">
+                        <td class="p-1 border-r border-slate-200">
                           ${isAdmin ? `
                             <select data-cassava-idx="${row._idx}" data-cassava-field="team"
-                              class="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded font-semibold text-slate-800 outline-none focus:border-emerald-500">
-                              ${TEAMS.map(t => `<option value="${t}" ${row.team === t ? 'selected' : ''}>${formatTeamLabel(t)}</option>`).join('')}
+                              class="w-full px-1.5 py-1 bg-slate-50 border border-slate-200 rounded font-semibold text-slate-800 outline-none focus:border-emerald-500">
+                              ${TEAMS.map(t => `<option value="${t}" ${row.team === t ? 'selected' : ''}>${t}</option>`).join('')}
                             </select>
-                          ` : `<span class="font-bold text-slate-700">${this.escapeHtml(formatTeamLabel(row.team))}</span>`}
+                          ` : `<span class="font-bold text-slate-700">${this.escapeHtml(row.team)}</span>`}
                         </td>
-                        <td class="p-1.5 border-r border-slate-200">
+                        <td class="p-1 border-r border-slate-200">
                           <input type="text" value="${this.escapeHtml(row.lo || '')}" placeholder="Lô"
                             data-cassava-idx="${row._idx}" data-cassava-field="lo"
-                            class="w-full text-center px-2 py-1.5 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500">
+                            class="w-full text-center px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500">
                         </td>
-                        <td class="p-1.5 border-r border-slate-200">
-                          <input type="text" value="${this.escapeHtml(row.thuaSo || '')}" placeholder="Thửa"
-                            data-cassava-idx="${row._idx}" data-cassava-field="thuaSo"
-                            class="w-full text-center px-2 py-1.5 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500">
+                        <td class="p-1 border-r border-slate-200">
+                          <input type="text" value="${this.escapeHtml(row.thua || '')}" placeholder="Thửa"
+                            data-cassava-idx="${row._idx}" data-cassava-field="thua"
+                            class="w-full text-center px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500">
                         </td>
-                        <td class="p-1.5 border-r border-slate-200">
-                          <input type="number" step="0.01" min="0" value="${row.dienTich ?? ''}" placeholder="0"
+                        <td class="p-1 border-r border-slate-200">
+                          <input type="number" step="0.01" min="0" value="${row.dienTich ?? ''}" placeholder=""
                             data-cassava-idx="${row._idx}" data-cassava-field="dienTich"
-                            class="w-full text-center px-2 py-1.5 border border-slate-200 rounded font-semibold bg-white outline-none focus:border-emerald-500">
+                            class="w-full text-center px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500">
                         </td>
-                        <td class="p-1.5 border-r border-slate-200">
+                        <td class="p-1 border-r border-slate-200">
+                          <input type="text" value="${this.escapeHtml(row.giong || '')}" placeholder="Giống"
+                            data-cassava-idx="${row._idx}" data-cassava-field="giong"
+                            class="w-full text-center px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500">
+                        </td>
+                        <td class="p-1 border-r border-slate-200">
+                          <input type="date" value="${this.escapeHtml(row.ngayThuHoach || '')}"
+                            data-cassava-idx="${row._idx}" data-cassava-field="ngayThuHoach"
+                            class="w-full text-center px-1 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500">
+                        </td>
+                        <td class="p-1 border-r border-slate-200">
+                          <input type="text" value="${this.escapeHtml(row.xeCho || '')}" placeholder="Xe"
+                            data-cassava-idx="${row._idx}" data-cassava-field="xeCho"
+                            class="w-full text-center px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500">
+                        </td>
+                        <td class="p-1 border-r border-slate-200">
                           <input type="number" step="0.01" min="0" value="${row.sanLuong ?? ''}" placeholder="0"
                             data-cassava-idx="${row._idx}" data-cassava-field="sanLuong"
-                            class="w-full text-center px-2 py-1.5 border border-slate-200 rounded font-semibold bg-white outline-none focus:border-emerald-500">
+                            class="w-full text-center px-1.5 py-1 border border-slate-200 rounded font-semibold bg-white outline-none focus:border-emerald-500">
                         </td>
-                        <td class="p-1.5 border-r border-slate-200">
-                          <input type="date" value="${this.escapeHtml(row.ngayThucHien || '')}"
-                            data-cassava-idx="${row._idx}" data-cassava-field="ngayThucHien"
-                            class="w-full text-center px-1.5 py-1.5 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500">
+                        <td class="p-1 border-r border-slate-200">
+                          <input type="number" step="100" min="0" value="${row.donGia ?? ''}" placeholder="0"
+                            data-cassava-idx="${row._idx}" data-cassava-field="donGia"
+                            class="w-full text-center px-1.5 py-1 border border-slate-200 rounded font-semibold bg-white outline-none focus:border-emerald-500">
                         </td>
-                        <td class="p-1.5 border-r border-slate-200 font-bold text-sky-800 bg-sky-50/40" data-cassava-yield="${row._idx}">
-                          ${this.fmtNum(yld)}
+                        <td class="p-1 border-r border-slate-200 font-bold text-slate-800 bg-sky-50/40">
+                          ${this.fmtInt(amount)}
                         </td>
-                        <td class="p-1.5">
-                          <button type="button" data-cassava-del="${row._idx}" class="text-rose-500 hover:text-rose-700 p-1.5" title="Xóa dòng">
+                        <td class="p-1 border-r border-slate-200">
+                          <input type="text" value="${this.escapeHtml(row.nhomThuHoach || '')}" placeholder="Nhóm"
+                            data-cassava-idx="${row._idx}" data-cassava-field="nhomThuHoach"
+                            class="w-full text-center px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500">
+                        </td>
+                        <td class="p-1 border-r border-slate-200">
+                          <input type="text" value="${this.escapeHtml(row.ghiChu || '')}" placeholder="Ghi chú"
+                            data-cassava-idx="${row._idx}" data-cassava-field="ghiChu"
+                            class="w-full text-left px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500">
+                        </td>
+                        <td class="p-1">
+                          <button type="button" data-cassava-del="${row._idx}" class="text-rose-500 hover:text-rose-700 p-1" title="Xóa dòng">
                             <i class="fa-solid fa-trash-can"></i>
                           </button>
                         </td>
@@ -313,12 +421,13 @@
                 </tbody>
                 ${visible.length > 0 ? `
                   <tfoot>
-                    <tr class="bg-emerald-50 font-extrabold text-emerald-950 border-t-2 border-emerald-600 text-center">
-                      <td colspan="3" class="p-2 border-r border-slate-300">Tổng Cộng</td>
-                      <td class="p-2 border-r border-slate-300">${this.fmtNum(totalArea)}</td>
-                      <td class="p-2 border-r border-slate-300">${this.fmtNum(totalQty)}</td>
-                      <td class="p-2 border-r border-slate-300"></td>
-                      <td class="p-2 border-r border-slate-300 text-sky-800">${this.fmtNum(avgYield)}</td>
+                    <tr style="background-color: #ffff00;" class="font-extrabold text-red-600 border-t-2 border-slate-600 text-center">
+                      <td colspan="7" class="p-2 border-r border-slate-400">Tổng cộng</td>
+                      <td class="p-2 border-r border-slate-400">${this.fmtNum(totalQty)}</td>
+                      <td class="p-2 border-r border-slate-400"></td>
+                      <td class="p-2 border-r border-slate-400">${this.fmtInt(totalAmount)}</td>
+                      <td class="p-2 border-r border-slate-400"></td>
+                      <td class="p-2 border-r border-slate-400"></td>
                       <td class="p-2"></td>
                     </tr>
                   </tfoot>
@@ -354,10 +463,15 @@
           this.rows.push({
             team: defaultTeamForNew,
             lo: '',
-            thuaSo: '',
+            thua: '',
             dienTich: '',
+            giong: '',
+            ngayThuHoach: `${yyyy}-${mm}-${dd}`,
+            xeCho: '',
             sanLuong: '',
-            ngayThucHien: `${yyyy}-${mm}-${dd}`
+            donGia: '',
+            nhomThuHoach: '',
+            ghiChu: ''
           });
           this.syncToCloud();
           this.refreshAllMounted();
@@ -457,15 +571,23 @@
       return '';
     }
 
+    parseNumberInput(val) {
+      if (val === '' || val == null || val === '-') return '';
+      if (typeof val === 'number') return isFinite(val) ? val : '';
+      const cleaned = String(val).replace(/,/g, '').trim();
+      const num = parseFloat(cleaned);
+      return isFinite(num) ? num : '';
+    }
+
     downloadTemplate(isAdmin, userTeam) {
       if (typeof XLSX === 'undefined') {
         this.notify('Thư viện Excel đang tải, vui lòng thử lại!', 'warning');
         return;
       }
-      const sampleTeam = isAdmin ? 'Đội sản xuất 01' : formatTeamLabel(userTeam);
+      const sampleTeam = isAdmin ? 'Đội 01' : userTeam;
       const aoa = [
-        ['Tên Đội', 'Lô', 'Thửa số', 'Diện tích (ha)', 'Sản lượng (kg)', 'Ngày thực hiện', 'Năng suất (kg/ha)'],
-        [sampleTeam, 'Lô A1', '12', 2.5, 45000, '2026-12-04', { f: 'IFERROR(E2/D2,0)' }]
+        ['Tên Đội', 'Tên Lô', 'Thửa', 'Diện tích', 'Giống', 'Ngày thu hoạch', 'Xe chở', 'Sản lượng (Tấn)', 'Đơn giá (Riel)', 'Thành tiền (Riel)', 'Nhóm thu hoạch', 'Ghi chú'],
+        [sampleTeam, '92', '1', '', '', '2026-12-06', '6666', 15.43, 65000, { f: 'IFERROR(H2*I2,0)' }, 'N Che', '']
       ];
       const ws = XLSX.utils.aoa_to_sheet(aoa);
       const wb = XLSX.utils.book_new();
@@ -493,11 +615,10 @@
           return;
         }
 
-        // Tự động tìm dòng tiêu đề
         let headerIdx = rowsAoa.findIndex(r =>
           r.some(c => {
             const t = String(c || '').toLowerCase();
-            return t.includes('tên đội') || t.includes('diện tích') || t.includes('sản lượng');
+            return t.includes('tên đội') || t.includes('tên lô') || t.includes('sản lượng') || t.includes('đơn giá');
           })
         );
         if (headerIdx < 0) headerIdx = 0;
@@ -509,11 +630,16 @@
         };
 
         const colTeam = findCol(['tên đội', 'đội'], 0);
-        const colLo = findCol(['lô'], 1);
-        const colThua = findCol(['thửa', 'thừa'], 2);
+        const colLo = findCol(['tên lô', 'lô'], 1);
+        const colThua = findCol(['thửa'], 2);
         const colArea = findCol(['diện tích'], 3);
-        const colQty = findCol(['sản lượng'], 4);
+        const colGiong = findCol(['giống'], 4);
         const colDate = findCol(['ngày'], 5);
+        const colXe = findCol(['xe chở', 'xe'], 6);
+        const colQty = findCol(['sản lượng'], 7);
+        const colPrice = findCol(['đơn giá'], 8);
+        const colNhom = findCol(['nhóm'], 10);
+        const colNote = findCol(['ghi chú'], 11);
 
         const defaultTeam = isAdmin ? (this.filterTeam !== 'ALL' ? this.filterTeam : 'Đội 01') : userTeam;
         const imported = [];
@@ -521,24 +647,35 @@
         for (let i = headerIdx + 1; i < rowsAoa.length; i++) {
           const r = rowsAoa[i];
           if (!r || r.every(c => String(c ?? '').trim() === '')) continue;
-          const firstCell = String(r[colTeam] ?? '').trim().toLowerCase();
-          if (firstCell.startsWith('tổng')) continue;
+          const rowText = r.map(c => String(c ?? '').trim().toLowerCase()).join(' ');
+          if (rowText.includes('tổng cộng')) continue;
 
           const lo = String(r[colLo] ?? '').trim();
-          const thuaSo = String(r[colThua] ?? '').trim();
-          const dienTich = r[colArea] !== '' && r[colArea] != null ? Number(r[colArea]) || '' : '';
-          const sanLuong = r[colQty] !== '' && r[colQty] != null ? Number(r[colQty]) || '' : '';
-          const ngayThucHien = this.normalizeDateValue(r[colDate]);
+          if (lo.toLowerCase().startsWith('cộng')) continue;
+          const thua = String(r[colThua] ?? '').trim();
+          const dienTich = this.parseNumberInput(r[colArea]);
+          const giong = String(r[colGiong] ?? '').trim();
+          const ngayThuHoach = this.normalizeDateValue(r[colDate]);
+          const xeCho = String(r[colXe] ?? '').trim();
+          const sanLuong = this.parseNumberInput(r[colQty]);
+          const donGia = this.parseNumberInput(r[colPrice]);
+          const nhomThuHoach = String(r[colNhom] ?? '').trim();
+          const ghiChu = String(r[colNote] ?? '').trim();
 
-          if (!lo && !thuaSo && dienTich === '' && sanLuong === '' && !ngayThucHien) continue;
+          if (!lo && !thua && !ngayThuHoach && !xeCho && sanLuong === '' && donGia === '' && !nhomThuHoach) continue;
 
           imported.push({
             team: isAdmin ? this.normalizeTeamName(r[colTeam], defaultTeam) : userTeam,
             lo,
-            thuaSo,
+            thua,
             dienTich,
+            giong,
+            ngayThuHoach,
+            xeCho,
             sanLuong,
-            ngayThucHien
+            donGia,
+            nhomThuHoach,
+            ghiChu
           });
         }
 
@@ -566,42 +703,44 @@
       const aoa = [
         ['CÔNG TY TNHH PTCS ĐỒNG NAI KRATIE'],
         ['BÁO CÁO THU HOẠCH MÌ 2026'],
-        ['Tên Đội', 'Lô', 'Thửa số', 'Diện tích (ha)', 'Sản lượng (kg)', 'Ngày thực hiện', 'Năng suất (kg/ha)']
+        ['Tên Đội', 'Tên Lô', 'Thửa', 'Diện tích', 'Giống', 'Ngày thu hoạch', 'Xe chở', 'Sản lượng (Tấn)', 'Đơn giá (Riel)', 'Thành tiền (Riel)', 'Nhóm thu hoạch', 'Ghi chú']
       ];
 
-      let totalArea = 0;
-      let totalQty = 0;
       visible.forEach((r, i) => {
-        const area = parseFloat(r.dienTich) || 0;
-        const qty = parseFloat(r.sanLuong) || 0;
-        totalArea += area;
-        totalQty += qty;
         const excelRow = i + 4;
+        const qty = parseFloat(r.sanLuong) || 0;
+        const price = parseFloat(r.donGia) || 0;
+        const area = r.dienTich !== '' && r.dienTich != null ? parseFloat(r.dienTich) || '' : '';
         aoa.push([
-          formatTeamLabel(r.team),
+          r.team || '',
           r.lo || '',
-          r.thuaSo || '',
-          area || '',
+          r.thua || '',
+          area,
+          r.giong || '',
+          this.fmtDateVN(r.ngayThuHoach),
+          r.xeCho || '',
           qty || '',
-          r.ngayThucHien || '',
-          { f: `IFERROR(E${excelRow}/D${excelRow},0)` }
+          price || '',
+          { f: `IFERROR(H${excelRow}*I${excelRow},0)` },
+          r.nhomThuHoach || '',
+          r.ghiChu || ''
         ]);
       });
 
-      const totalRow = visible.length + 4;
+      const lastDataRow = visible.length + 3;
       aoa.push([
-        'Tổng Cộng',
+        'Tổng cộng',
+        '', '', '', '', '', '',
+        visible.length > 0 ? { f: `SUM(H4:H${lastDataRow})` } : 0,
         '',
-        '',
-        totalArea,
-        totalQty,
-        '',
-        { f: `IFERROR(E${totalRow}/D${totalRow},0)` }
+        visible.length > 0 ? { f: `SUM(J4:J${lastDataRow})` } : 0,
+        '', ''
       ]);
 
       const ws = XLSX.utils.aoa_to_sheet(aoa);
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'ThuHoachMi2026');
+      XLSX.utils.book_append_sheet(wb, ws, 'Chi tiet');
+
       XLSX.writeFile(wb, 'Thu_Hoach_Mi_2026.xlsx');
       this.notify('Đã xuất file Excel Thu Hoạch Mì 2026!', 'success');
     }
@@ -612,54 +751,64 @@
         return;
       }
       const visible = this.getVisibleRows(isAdmin, userTeam);
-      let totalArea = 0;
       let totalQty = 0;
+      let totalAmount = 0;
       visible.forEach(r => {
-        totalArea += parseFloat(r.dienTich) || 0;
         totalQty += parseFloat(r.sanLuong) || 0;
+        totalAmount += this.calcAmount(r.sanLuong, r.donGia);
       });
-      const avgYield = this.calcYield(totalArea, totalQty);
 
       const zone = document.createElement('div');
-      zone.style.cssText = 'position:fixed; left:-9999px; top:0; width:820px; background:#fff; padding:24px; font-family:"Times New Roman",serif; color:#000;';
+      zone.style.cssText = 'position:fixed; left:-9999px; top:0; width:1040px; background:#fff; padding:20px; font-family:"Times New Roman",serif; color:#000;';
       zone.innerHTML = `
         <div style="font-size:13px; font-weight:bold; text-transform:uppercase;">CÔNG TY TNHH PTCS ĐỒNG NAI KRATIE</div>
-        <div style="text-align:center; font-size:18px; font-weight:bold; margin:12px 0 16px 0; text-transform:uppercase;">BÁO CÁO THU HOẠCH MÌ 2026</div>
-        <table style="width:100%; border-collapse:collapse; border:1.5px solid #000; font-size:13px;">
+        <div style="text-align:center; font-size:17px; font-weight:bold; margin:10px 0 14px 0; text-transform:uppercase;">BÁO CÁO THU HOẠCH MÌ 2026</div>
+        <table style="width:100%; border-collapse:collapse; border:1.5px solid #000; font-size:12px;">
           <thead>
-            <tr style="background:#b7e1a1; color:#dc2626; font-weight:bold; text-align:center;">
-              <th style="border:1px solid #000; padding:6px;">Tên Đội</th>
-              <th style="border:1px solid #000; padding:6px;">Lô</th>
-              <th style="border:1px solid #000; padding:6px;">Thửa số</th>
-              <th style="border:1px solid #000; padding:6px;">Diện tích<br>(ha)</th>
-              <th style="border:1px solid #000; padding:6px;">Sản lượng<br>(kg)</th>
-              <th style="border:1px solid #000; padding:6px;">Ngày thực hiện</th>
-              <th style="border:1px solid #000; padding:6px;">Năng suất<br>(kg/ha)</th>
+            <tr style="background:#b8dce8; color:#000; font-weight:bold; text-align:center;">
+              <th style="border:1px solid #000; padding:5px;">Tên Đội</th>
+              <th style="border:1px solid #000; padding:5px;">Tên Lô</th>
+              <th style="border:1px solid #000; padding:5px;">Thửa</th>
+              <th style="border:1px solid #000; padding:5px;">Diện tích</th>
+              <th style="border:1px solid #000; padding:5px;">Giống</th>
+              <th style="border:1px solid #000; padding:5px;">Ngày thu hoạch</th>
+              <th style="border:1px solid #000; padding:5px;">Xe chở</th>
+              <th style="border:1px solid #000; padding:5px;">Sản lượng<br>(Tấn)</th>
+              <th style="border:1px solid #000; padding:5px;">Đơn giá<br>(Riel)</th>
+              <th style="border:1px solid #000; padding:5px;">Thành tiền<br>(Riel)</th>
+              <th style="border:1px solid #000; padding:5px;">Nhóm thu hoạch</th>
+              <th style="border:1px solid #000; padding:5px;">Ghi chú</th>
             </tr>
           </thead>
           <tbody>
             ${visible.map(r => {
-              const yld = this.calcYield(r.dienTich, r.sanLuong);
+              const amount = this.calcAmount(r.sanLuong, r.donGia);
               return `
                 <tr style="text-align:center;">
-                  <td style="border:1px solid #000; padding:6px;">${this.escapeHtml(formatTeamLabel(r.team))}</td>
-                  <td style="border:1px solid #000; padding:6px;">${this.escapeHtml(r.lo || '')}</td>
-                  <td style="border:1px solid #000; padding:6px;">${this.escapeHtml(r.thuaSo || '')}</td>
-                  <td style="border:1px solid #000; padding:6px;">${this.fmtNum(r.dienTich)}</td>
-                  <td style="border:1px solid #000; padding:6px;">${this.fmtNum(r.sanLuong)}</td>
-                  <td style="border:1px solid #000; padding:6px;">${this.escapeHtml(r.ngayThucHien || '')}</td>
-                  <td style="border:1px solid #000; padding:6px; font-weight:bold;">${this.fmtNum(yld)}</td>
+                  <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(r.team || '')}</td>
+                  <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(r.lo || '')}</td>
+                  <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(r.thua || '')}</td>
+                  <td style="border:1px solid #000; padding:4px;">${this.fmtNum(r.dienTich)}</td>
+                  <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(r.giong || '')}</td>
+                  <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(this.fmtDateVN(r.ngayThuHoach))}</td>
+                  <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(r.xeCho || '')}</td>
+                  <td style="border:1px solid #000; padding:4px;">${this.fmtNum(r.sanLuong)}</td>
+                  <td style="border:1px solid #000; padding:4px;">${this.fmtInt(r.donGia)}</td>
+                  <td style="border:1px solid #000; padding:4px;">${this.fmtInt(amount)}</td>
+                  <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(r.nhomThuHoach || '')}</td>
+                  <td style="border:1px solid #000; padding:4px; text-align:left;">${this.escapeHtml(r.ghiChu || '')}</td>
                 </tr>
               `;
             }).join('')}
           </tbody>
           <tfoot>
-            <tr style="text-align:center; font-weight:bold; color:#dc2626;">
-              <td colspan="3" style="border:1px solid #000; padding:6px;">Tổng Cộng</td>
-              <td style="border:1px solid #000; padding:6px;">${this.fmtNum(totalArea)}</td>
-              <td style="border:1px solid #000; padding:6px;">${this.fmtNum(totalQty)}</td>
-              <td style="border:1px solid #000; padding:6px;"></td>
-              <td style="border:1px solid #000; padding:6px;">${this.fmtNum(avgYield)}</td>
+            <tr style="background:#ffff00; text-align:center; font-weight:bold; color:#dc2626;">
+              <td colspan="7" style="border:1px solid #000; padding:5px;">Tổng cộng</td>
+              <td style="border:1px solid #000; padding:5px;">${this.fmtNum(totalQty)}</td>
+              <td style="border:1px solid #000; padding:5px;"></td>
+              <td style="border:1px solid #000; padding:5px;">${this.fmtInt(totalAmount)}</td>
+              <td style="border:1px solid #000; padding:5px;"></td>
+              <td style="border:1px solid #000; padding:5px;"></td>
             </tr>
           </tfoot>
         </table>
