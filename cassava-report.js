@@ -12,6 +12,7 @@
     constructor() {
       this.rows = this.loadRows();
       this.filterTeam = 'ALL';
+      this.imageMode = 'detail'; // 'detail' | 'summary' | 'both'
       this.mountedContainers = new Map();
       this.cloudLoaded = false;
 
@@ -226,18 +227,22 @@
                 class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 transition">
                 <i class="fa-solid fa-file-import"></i> Import Excel
               </button>
-              <button type="button" data-cassava-action="download-template" title="Tải file Excel mẫu để nhập nhanh"
-                class="bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-semibold px-2.5 py-2 rounded-lg flex items-center gap-1 transition">
-                <i class="fa-solid fa-file-arrow-down"></i> File mẫu
-              </button>
               <button type="button" data-cassava-action="export-excel"
                 class="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 transition">
                 <i class="fa-solid fa-file-excel"></i> Export Excel
               </button>
-              <button type="button" data-cassava-action="export-image"
-                class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow-sm transition active:scale-95">
-                <i class="fa-solid fa-image"></i> Xuất Ảnh
-              </button>
+              <div class="flex items-center bg-blue-50 border border-blue-200 rounded-lg p-0.5">
+                <select data-cassava-role="image-mode" title="Chọn nội dung xuất ảnh"
+                  class="bg-transparent text-blue-800 text-xs font-bold px-2 py-1 outline-none cursor-pointer">
+                  <option value="detail" ${this.imageMode === 'detail' ? 'selected' : ''}>Ảnh: Chi tiết</option>
+                  <option value="summary" ${this.imageMode === 'summary' ? 'selected' : ''}>Ảnh: Tổng Lô + Thửa</option>
+                  <option value="both" ${this.imageMode === 'both' ? 'selected' : ''}>Ảnh: Cả 2 bảng</option>
+                </select>
+                <button type="button" data-cassava-action="export-image"
+                  class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-1.5 rounded-md flex items-center gap-1.5 shadow-sm transition active:scale-95">
+                  <i class="fa-solid fa-image"></i> Xuất Ảnh
+                </button>
+              </div>
               <button type="button" data-cassava-action="clear-all" title="Xóa toàn bộ dữ liệu Thu Hoạch Mì"
                 class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 transition">
                 <i class="fa-solid fa-trash-can"></i> Xóa tất cả
@@ -530,11 +535,6 @@
         btnExcel.addEventListener('click', () => this.exportExcel(isAdmin, userTeam));
       }
 
-      const btnTemplate = container.querySelector('[data-cassava-action="download-template"]');
-      if (btnTemplate) {
-        btnTemplate.addEventListener('click', () => this.downloadTemplate(isAdmin, userTeam));
-      }
-
       const btnImport = container.querySelector('[data-cassava-action="import-excel"]');
       const fileInput = container.querySelector('[data-cassava-role="import-file"]');
       if (btnImport && fileInput) {
@@ -545,6 +545,13 @@
         fileInput.addEventListener('change', (e) => {
           const file = e.target.files && e.target.files[0];
           if (file) this.importExcel(file, isAdmin, userTeam);
+        });
+      }
+
+      const imgModeSel = container.querySelector('[data-cassava-role="image-mode"]');
+      if (imgModeSel) {
+        imgModeSel.addEventListener('change', (e) => {
+          this.imageMode = e.target.value;
         });
       }
 
@@ -602,23 +609,6 @@
       const cleaned = String(val).replace(/,/g, '').trim();
       const num = parseFloat(cleaned);
       return isFinite(num) ? num : '';
-    }
-
-    downloadTemplate(isAdmin, userTeam) {
-      if (typeof XLSX === 'undefined') {
-        this.notify('Thư viện Excel đang tải, vui lòng thử lại!', 'warning');
-        return;
-      }
-      const sampleTeam = isAdmin ? 'Đội 01' : userTeam;
-      const aoa = [
-        ['Tên Đội', 'Tên Lô', 'Thửa', 'Diện tích', 'Giống', 'Ngày thu hoạch', 'Xe chở', 'Sản lượng (Tấn)', 'Đơn giá (Riel)', 'Thành tiền (Riel)', 'Nhóm thu hoạch', 'Ghi chú'],
-        [sampleTeam, '92', '1', '', '', '2026-12-06', '6666', 15.43, 65000, { f: 'IFERROR(H2*I2,0)' }, 'N Che', '']
-      ];
-      const ws = XLSX.utils.aoa_to_sheet(aoa);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Mau_ThuHoachMi');
-      XLSX.writeFile(wb, 'Mau_Import_Thu_Hoach_Mi_2026.xlsx');
-      this.notify('Đã tải file Excel mẫu!', 'success');
     }
 
     async importExcel(file, isAdmin, userTeam) {
@@ -766,6 +756,63 @@
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Chi tiet');
 
+      // Sheet 2: Tổng sản lượng theo Lô + Thửa + Diện tích
+      const groupMap = new Map();
+      visible.forEach(r => {
+        const qty = parseFloat(r.sanLuong) || 0;
+        const amt = this.calcAmount(r.sanLuong, r.donGia);
+        const loKey = String(r.lo || '').trim();
+        const thuaKey = String(r.thua || '').trim();
+        const key = `${r.team || ''}||${loKey}||${thuaKey}`;
+        if (!groupMap.has(key)) {
+          groupMap.set(key, {
+            team: r.team || '',
+            lo: loKey,
+            thua: thuaKey,
+            dienTich: parseFloat(r.dienTich) || 0,
+            trips: 0,
+            sanLuong: 0,
+            thanhTien: 0
+          });
+        }
+        const g = groupMap.get(key);
+        const rowArea = parseFloat(r.dienTich) || 0;
+        if (rowArea > 0 && g.dienTich === 0) g.dienTich = rowArea;
+        g.trips += 1;
+        g.sanLuong += qty;
+        g.thanhTien += amt;
+      });
+      const groups = Array.from(groupMap.values());
+      const aoaGroup = [
+        ['TỔNG SẢN LƯỢNG THEO LÔ + THỬA + DIỆN TÍCH'],
+        ['Tên Đội', 'Tên Lô', 'Thửa', 'Diện tích (ha)', 'Số chuyến', 'Tổng sản lượng (Tấn)', 'Năng suất (Tấn/ha)', 'Tổng thành tiền (Riel)']
+      ];
+      groups.forEach((g, idx) => {
+        const rowNum = idx + 3;
+        aoaGroup.push([
+          g.team,
+          g.lo,
+          g.thua,
+          g.dienTich || '',
+          g.trips,
+          g.sanLuong,
+          { f: `IFERROR(F${rowNum}/D${rowNum},0)` },
+          g.thanhTien
+        ]);
+      });
+      const lastGroupRow = groups.length + 2;
+      const totalGroupRow = groups.length + 3;
+      aoaGroup.push([
+        'Tổng cộng', '', '',
+        groups.length > 0 ? { f: `SUM(D3:D${lastGroupRow})` } : 0,
+        groups.length > 0 ? { f: `SUM(E3:E${lastGroupRow})` } : 0,
+        groups.length > 0 ? { f: `SUM(F3:F${lastGroupRow})` } : 0,
+        groups.length > 0 ? { f: `IFERROR(F${totalGroupRow}/D${totalGroupRow},0)` } : 0,
+        groups.length > 0 ? { f: `SUM(H3:H${lastGroupRow})` } : 0
+      ]);
+      const wsGroup = XLSX.utils.aoa_to_sheet(aoaGroup);
+      XLSX.utils.book_append_sheet(wb, wsGroup, 'TongTheoLoThua');
+
       XLSX.writeFile(wb, 'Thu_Hoach_Mi_2026.xlsx');
       this.notify('Đã xuất file Excel Thu Hoạch Mì 2026!', 'success');
     }
@@ -778,16 +825,84 @@
       const visible = this.getVisibleRows(isAdmin, userTeam);
       let totalQty = 0;
       let totalAmount = 0;
+      const groupMap = new Map();
       visible.forEach(r => {
-        totalQty += parseFloat(r.sanLuong) || 0;
-        totalAmount += this.calcAmount(r.sanLuong, r.donGia);
-      });
+        const qty = parseFloat(r.sanLuong) || 0;
+        const amt = this.calcAmount(r.sanLuong, r.donGia);
+        totalQty += qty;
+        totalAmount += amt;
 
-      const zone = document.createElement('div');
-      zone.style.cssText = 'position:fixed; left:-9999px; top:0; width:1040px; background:#fff; padding:20px; font-family:"Times New Roman",serif; color:#000;';
-      zone.innerHTML = `
-        <div style="font-size:13px; font-weight:bold; text-transform:uppercase;">CÔNG TY TNHH PTCS ĐỒNG NAI KRATIE</div>
-        <div style="text-align:center; font-size:17px; font-weight:bold; margin:10px 0 14px 0; text-transform:uppercase;">BÁO CÁO THU HOẠCH MÌ 2026</div>
+        const loKey = String(r.lo || '').trim();
+        const thuaKey = String(r.thua || '').trim();
+        const key = `${r.team || ''}||${loKey}||${thuaKey}`;
+        if (!groupMap.has(key)) {
+          groupMap.set(key, {
+            team: r.team || '',
+            lo: loKey,
+            thua: thuaKey,
+            dienTich: parseFloat(r.dienTich) || 0,
+            trips: 0,
+            sanLuong: 0,
+            thanhTien: 0
+          });
+        }
+        const g = groupMap.get(key);
+        const rowArea = parseFloat(r.dienTich) || 0;
+        if (rowArea > 0 && g.dienTich === 0) g.dienTich = rowArea;
+        g.trips += 1;
+        g.sanLuong += qty;
+        g.thanhTien += amt;
+      });
+      const lotGroups = Array.from(groupMap.values());
+      const totalGroupArea = lotGroups.reduce((s, g) => s + (g.dienTich || 0), 0);
+
+      const summaryTableHtml = `
+        <div style="font-size:13px; font-weight:bold; margin:8px 0 6px 0; text-transform:uppercase;">TỔNG SẢN LƯỢNG THEO LÔ + THỬA + DIỆN TÍCH</div>
+        <table style="width:100%; border-collapse:collapse; border:1.5px solid #000; font-size:12px; margin-bottom:14px;">
+          <thead>
+            <tr style="background:#d1fae5; color:#000; font-weight:bold; text-align:center;">
+              <th style="border:1px solid #000; padding:5px;">Tên Đội</th>
+              <th style="border:1px solid #000; padding:5px;">Tên Lô</th>
+              <th style="border:1px solid #000; padding:5px;">Thửa</th>
+              <th style="border:1px solid #000; padding:5px;">Diện tích (ha)</th>
+              <th style="border:1px solid #000; padding:5px;">Số chuyến</th>
+              <th style="border:1px solid #000; padding:5px;">Tổng sản lượng (Tấn)</th>
+              <th style="border:1px solid #000; padding:5px;">Năng suất (Tấn/ha)</th>
+              <th style="border:1px solid #000; padding:5px;">Tổng thành tiền (Riel)</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${lotGroups.map(g => {
+              const yld = g.dienTich > 0 ? (g.sanLuong / g.dienTich) : 0;
+              return `
+                <tr style="text-align:center;">
+                  <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(g.team || '')}</td>
+                  <td style="border:1px solid #000; padding:4px; font-weight:bold;">${this.escapeHtml(g.lo || '-')}</td>
+                  <td style="border:1px solid #000; padding:4px; font-weight:bold;">${this.escapeHtml(g.thua || '-')}</td>
+                  <td style="border:1px solid #000; padding:4px;">${this.fmtNum(g.dienTich)}</td>
+                  <td style="border:1px solid #000; padding:4px;">${g.trips}</td>
+                  <td style="border:1px solid #000; padding:4px; font-weight:bold;">${this.fmtNum(g.sanLuong)}</td>
+                  <td style="border:1px solid #000; padding:4px;">${this.fmtNum(yld)}</td>
+                  <td style="border:1px solid #000; padding:4px;">${this.fmtInt(g.thanhTien)}</td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+          <tfoot>
+            <tr style="background:#ffff00; text-align:center; font-weight:bold; color:#dc2626;">
+              <td colspan="3" style="border:1px solid #000; padding:5px;">Tổng cộng</td>
+              <td style="border:1px solid #000; padding:5px;">${this.fmtNum(totalGroupArea)}</td>
+              <td style="border:1px solid #000; padding:5px;">${visible.length}</td>
+              <td style="border:1px solid #000; padding:5px;">${this.fmtNum(totalQty)}</td>
+              <td style="border:1px solid #000; padding:5px;">${this.fmtNum(totalGroupArea > 0 ? totalQty / totalGroupArea : 0)}</td>
+              <td style="border:1px solid #000; padding:5px;">${this.fmtInt(totalAmount)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      `;
+
+      const detailTableHtml = `
+        <div style="font-size:13px; font-weight:bold; margin:8px 0 6px 0; text-transform:uppercase;">CHI TIẾT THU HOẠCH MÌ 2026</div>
         <table style="width:100%; border-collapse:collapse; border:1.5px solid #000; font-size:12px;">
           <thead>
             <tr style="background:#b8dce8; color:#000; font-weight:bold; text-align:center;">
@@ -838,6 +953,23 @@
           </tfoot>
         </table>
       `;
+
+      const mode = this.imageMode || 'detail';
+      const contentHtml = mode === 'summary'
+        ? summaryTableHtml
+        : (mode === 'both' ? summaryTableHtml + detailTableHtml : detailTableHtml);
+      const zoneWidth = mode === 'summary' ? '880px' : '1040px';
+      const fileName = mode === 'summary'
+        ? 'Thu_Hoach_Mi_2026_Tong_Lo_Thua.png'
+        : (mode === 'detail' ? 'Thu_Hoach_Mi_2026_Chi_Tiet.png' : 'Thu_Hoach_Mi_2026.png');
+
+      const zone = document.createElement('div');
+      zone.style.cssText = `position:fixed; left:-9999px; top:0; width:${zoneWidth}; background:#fff; padding:20px; font-family:"Times New Roman",serif; color:#000;`;
+      zone.innerHTML = `
+        <div style="font-size:13px; font-weight:bold; text-transform:uppercase;">CÔNG TY TNHH PTCS ĐỒNG NAI KRATIE</div>
+        <div style="text-align:center; font-size:17px; font-weight:bold; margin:10px 0 12px 0; text-transform:uppercase;">BÁO CÁO THU HOẠCH MÌ 2026</div>
+        ${contentHtml}
+      `;
       document.body.appendChild(zone);
       try {
         const canvas = await html2canvas(zone, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false });
@@ -853,7 +985,7 @@
         if (spinner) spinner.classList.add('hidden');
         if (dl) {
           dl.href = dataUrl;
-          dl.download = 'Thu_Hoach_Mi_2026.png';
+          dl.download = fileName;
         }
         if (modal) modal.classList.remove('hidden');
       } finally {
