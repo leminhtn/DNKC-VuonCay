@@ -491,6 +491,8 @@ class AppController {
     if (this.btnCopyImage) this.btnCopyImage.addEventListener('click', () => this.copyImageToClipboard());
     const btnCopyClipboard = document.getElementById('btn-copy-image-clipboard');
     if (btnCopyClipboard) btnCopyClipboard.addEventListener('click', () => this.copyImageToClipboard());
+    const btnShareImage = document.getElementById('btn-share-image');
+    if (btnShareImage) btnShareImage.addEventListener('click', () => this.shareImage());
 
     // Xem Lịch Sử (phân tách theo từng công việc)
     const handleOpenHistory = (e) => {
@@ -1728,28 +1730,71 @@ class AppController {
     this.showToast(`Đã tải ảnh: ${fileName}`, 'success');
   }
 
+  async getPreviewImageBlobAndName() {
+    const imgEl = document.getElementById('image-preview-element');
+    const downloadLink = document.getElementById('btn-download-image-file');
+    const fileName = (downloadLink && downloadLink.getAttribute('download')) || 'DNKC_BaoCao.png';
+
+    if (imgEl && imgEl.src && imgEl.src.startsWith('data:image/')) {
+      const res = await fetch(imgEl.src);
+      const blob = await res.blob();
+      return { blob, fileName };
+    }
+    if (this.currentCanvas) {
+      const blob = await new Promise((resolve) => this.currentCanvas.toBlob(resolve, 'image/png'));
+      if (blob) return { blob, fileName };
+    }
+    return null;
+  }
+
+  // Chia sẻ trực tiếp ảnh qua Zalo, Messenger, Telegram... (Web Share API)
+  async shareImage() {
+    try {
+      const data = await this.getPreviewImageBlobAndName();
+      if (!data || !data.blob) {
+        this.showToast('Chưa có ảnh để chia sẻ!', 'warning');
+        return;
+      }
+
+      const file = new File([data.blob], data.fileName, { type: data.blob.type || 'image/png' });
+      if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+        await navigator.share({
+          files: [file],
+          title: 'Báo cáo sản xuất ĐNKC',
+          text: data.fileName.replace(/\.png$/i, '')
+        });
+        return;
+      }
+
+      await this.copyImageToClipboard();
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      console.warn('Lỗi chia sẻ ảnh:', err);
+      this.showToast('Trình duyệt chưa hỗ trợ chia sẻ file trực tiếp, đang sao chép ảnh...', 'info');
+      await this.copyImageToClipboard();
+    }
+  }
+
   // Sao chép ảnh vào Clipboard để dán trực tiếp vào Zalo (Ctrl + V)
   async copyImageToClipboard() {
-    if (!this.currentCanvas) return;
-
     try {
+      const data = await this.getPreviewImageBlobAndName();
+      if (!data || !data.blob) {
+        this.showToast('Không thể tạo file ảnh để sao chép', 'error');
+        return;
+      }
+
       if (navigator.clipboard && window.ClipboardItem) {
-        this.currentCanvas.toBlob(async (blob) => {
-          if (!blob) {
-            this.showToast('Không thể tạo file ảnh từ Canvas', 'error');
-            return;
-          }
-          await navigator.clipboard.write([
-            new ClipboardItem({ 'image/png': blob })
-          ]);
-          this.showToast('✅ Đã sao chép ảnh vào Clipboard! Bạn chỉ cần vào Zalo và bấm Ctrl + V (Dán) là gửi được ngay.', 'success');
-        }, 'image/png');
+        await navigator.clipboard.write([
+          new ClipboardItem({ [data.blob.type || 'image/png']: data.blob })
+        ]);
+        this.showToast('✅ Đã sao chép ảnh vào Clipboard! Bạn chỉ cần vào Zalo và bấm Ctrl + V (Dán) là gửi được ngay.', 'success');
       } else {
-        this.showToast('Trình duyệt chưa hỗ trợ copy ảnh tự động, vui lòng bấm "Tải Ảnh PNG"', 'warning');
+        this.showToast('Trình duyệt chưa hỗ trợ copy ảnh tự động, vui lòng bấm "Tải Về Máy"', 'warning');
       }
     } catch (err) {
       console.warn('Lỗi copy clipboard:', err);
-      this.showToast('Không thể copy trực tiếp vào Clipboard, vui lòng dùng nút "Tải Ảnh PNG"', 'warning');
+      this.showToast('Không thể copy trực tiếp vào Clipboard, vui lòng dùng nút "Tải Về Máy"', 'warning');
     }
   }
 
