@@ -102,6 +102,12 @@
       return Math.round(n).toLocaleString('en-US');
     }
 
+    fmtInputInt(val) {
+      const n = this.parseNumberInput(val);
+      if (n === '' || n === 0) return '';
+      return Math.round(n).toLocaleString('en-US');
+    }
+
     fmtDateVN(isoDate) {
       if (!isoDate) return '';
       const parts = String(isoDate).split('-');
@@ -402,7 +408,7 @@
                             class="w-full text-center px-1.5 py-1 border border-slate-200 rounded font-semibold bg-white outline-none focus:border-emerald-500">
                         </td>
                         <td class="p-1 border-r border-slate-200">
-                          <input type="number" step="100" min="0" value="${row.donGia ?? ''}" placeholder="0"
+                          <input type="text" inputmode="numeric" value="${this.fmtInputInt(row.donGia)}" placeholder="0"
                             data-cassava-idx="${row._idx}" data-cassava-field="donGia"
                             class="w-full text-center px-1.5 py-1 border border-slate-200 rounded font-semibold bg-white outline-none focus:border-emerald-500">
                         </td>
@@ -488,11 +494,22 @@
       }
 
       container.querySelectorAll('[data-cassava-idx]').forEach(el => {
+        const field = el.getAttribute('data-cassava-field');
+        if (field === 'donGia') {
+          el.addEventListener('focus', () => {
+            const raw = this.parseNumberInput(el.value);
+            el.value = raw === '' || raw === 0 ? '' : String(Math.round(raw));
+          });
+          el.addEventListener('blur', () => {
+            const idx = parseInt(el.getAttribute('data-cassava-idx'), 10);
+            const val = this.rows[idx] ? this.rows[idx].donGia : el.value;
+            el.value = this.fmtInputInt(val);
+          });
+        }
         el.addEventListener('change', () => {
           const idx = parseInt(el.getAttribute('data-cassava-idx'), 10);
-          const field = el.getAttribute('data-cassava-field');
           if (!this.rows[idx]) return;
-          this.rows[idx][field] = el.value;
+          this.rows[idx][field] = field === 'donGia' ? this.parseNumberInput(el.value) : el.value;
           this.syncToCloud();
           this.refreshAllMounted();
         });
@@ -516,7 +533,7 @@
             const idx = parseInt(el.getAttribute('data-cassava-idx'), 10);
             const field = el.getAttribute('data-cassava-field');
             if (this.rows[idx] && field) {
-              this.rows[idx][field] = el.value;
+              this.rows[idx][field] = field === 'donGia' ? this.parseNumberInput(el.value) : el.value;
             }
           });
           this.saveRowsLocal();
