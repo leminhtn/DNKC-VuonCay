@@ -611,6 +611,173 @@
       return isFinite(num) ? num : '';
     }
 
+    parseSheetRows(ws, defaultTeam, isAdmin, userTeam) {
+      if (!ws) return [];
+      const rowsAoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+      if (!rowsAoa || rowsAoa.length === 0) return [];
+
+      let headerIdx = rowsAoa.findIndex(r =>
+        r.some(c => {
+          const t = String(c || '').toLowerCase();
+          return t.includes('tên đội') || t.includes('tên lô') || t.includes('sản lượng') || t.includes('đơn giá');
+        })
+      );
+      if (headerIdx < 0) headerIdx = 0;
+
+      const headers = rowsAoa[headerIdx].map(h => String(h || '').trim().toLowerCase());
+      const findCol = (keywords, fallback) => {
+        const idx = headers.findIndex(h => keywords.some(k => h.includes(k)));
+        return idx >= 0 ? idx : fallback;
+      };
+
+      const colTeam = findCol(['tên đội', 'đội'], 0);
+      const colLo = findCol(['tên lô', 'lô'], 1);
+      const colThua = findCol(['thửa'], 2);
+      const colArea = findCol(['diện tích'], 3);
+      const colGiong = findCol(['giống'], 4);
+      const colDate = findCol(['ngày'], 5);
+      const colXe = findCol(['xe chở', 'xe'], 6);
+      const colQty = findCol(['sản lượng'], 7);
+      const colPrice = findCol(['đơn giá'], 8);
+      const colNhom = findCol(['nhóm'], 10);
+      const colNote = findCol(['ghi chú'], 11);
+
+      const imported = [];
+      for (let i = headerIdx + 1; i < rowsAoa.length; i++) {
+        const r = rowsAoa[i];
+        if (!r || r.every(c => String(c ?? '').trim() === '')) continue;
+        const hasSummaryKeyword = r.some(c => {
+          const cellText = String(c ?? '').trim().toLowerCase();
+          if (!cellText) return false;
+          return (
+            cellText.startsWith('cộng') ||
+            cellText.startsWith('tổng') ||
+            /(?:^|\s)(cộng|tổng)(?:\s|$|:|\d)/i.test(cellText)
+          );
+        });
+        if (hasSummaryKeyword) continue;
+
+        const lo = String(r[colLo] ?? '').trim();
+        const thua = String(r[colThua] ?? '').trim();
+        const dienTich = this.parseNumberInput(r[colArea]);
+        const giong = String(r[colGiong] ?? '').trim();
+        const ngayThuHoach = this.normalizeDateValue(r[colDate]);
+        const xeCho = String(r[colXe] ?? '').trim();
+        const sanLuong = this.parseNumberInput(r[colQty]);
+        const donGia = this.parseNumberInput(r[colPrice]);
+        const nhomThuHoach = String(r[colNhom] ?? '').trim();
+        const ghiChu = String(r[colNote] ?? '').trim();
+
+        if (!lo && !thua && !ngayThuHoach && !xeCho && sanLuong === '' && donGia === '' && !nhomThuHoach) continue;
+
+        imported.push({
+          team: isAdmin ? this.normalizeTeamName(r[colTeam], defaultTeam) : userTeam,
+          lo,
+          thua,
+          dienTich,
+          giong,
+          ngayThuHoach,
+          xeCho,
+          sanLuong,
+          donGia,
+          nhomThuHoach,
+          ghiChu
+        });
+      }
+      return imported;
+    }
+
+    promptSelectSheets(wb) {
+      const names = wb.SheetNames || [];
+      if (names.length <= 1) return Promise.resolve(names);
+
+      return new Promise((resolve) => {
+        const existing = document.getElementById('cassava-sheet-picker-modal');
+        if (existing) existing.remove();
+
+        const hasDetailDefault = names.some(n => /chi\s*ti[eế]t/i.test(n));
+        const sheetItemsHtml = names.map((name, idx) => {
+          const ws = wb.Sheets[name];
+          const aoa = ws ? XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' }) : [];
+          const rowCount = aoa.filter(r => r && r.some(c => String(c ?? '').trim() !== '')).length;
+          const isChecked = hasDetailDefault ? /chi\s*ti[eế]t/i.test(name) : idx === 0;
+          return `
+            <label class="flex items-center justify-between gap-3 p-2.5 rounded-lg border border-slate-200 hover:bg-amber-50/60 cursor-pointer transition">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <input type="checkbox" value="${this.escapeHtml(name)}" ${isChecked ? 'checked' : ''}
+                  class="cassava-sheet-cb w-4 h-4 accent-amber-600 rounded cursor-pointer">
+                <span class="font-semibold text-sm text-slate-800 truncate">${this.escapeHtml(name)}</span>
+              </div>
+              <span class="text-[11px] font-medium text-slate-500 shrink-0 bg-slate-100 px-2 py-0.5 rounded-full">${rowCount} dòng</span>
+            </label>
+          `;
+        }).join('');
+
+        const modal = document.createElement('div');
+        modal.id = 'cassava-sheet-picker-modal';
+        modal.className = 'fixed inset-0 z-[9999] bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4';
+        modal.innerHTML = `
+          <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div class="px-5 py-3.5 bg-amber-50 border-b border-amber-100 flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <i class="fa-solid fa-layer-group text-amber-600"></i>
+                <h3 class="font-bold text-slate-800 text-sm">Chọn Sheet Cần Import (${names.length} sheet)</h3>
+              </div>
+              <button type="button" data-picker-action="cancel" class="text-slate-400 hover:text-slate-600 text-lg leading-none px-1">&times;</button>
+            </div>
+            <div class="p-4 space-y-3">
+              <p class="text-xs text-slate-500">Chỉ những sheet được tích chọn mới được lấy dữ liệu. Các sheet không chọn sẽ được bỏ qua.</p>
+              <div class="flex items-center justify-end gap-2 text-xs">
+                <button type="button" data-picker-action="select-all" class="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold">Chọn tất cả</button>
+                <button type="button" data-picker-action="clear-all" class="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold">Bỏ chọn</button>
+              </div>
+              <div class="max-h-64 overflow-y-auto space-y-2 pr-1">
+                ${sheetItemsHtml}
+              </div>
+            </div>
+            <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+              <button type="button" data-picker-action="cancel" class="px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold">Hủy</button>
+              <button type="button" data-picker-action="confirm" class="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm">
+                <i class="fa-solid fa-file-import mr-1"></i> Import Sheet Đã Chọn
+              </button>
+            </div>
+          </div>
+        `;
+
+        const cleanup = (result) => {
+          modal.remove();
+          resolve(result);
+        };
+
+        modal.addEventListener('click', (e) => {
+          if (e.target === modal) {
+            cleanup(null);
+            return;
+          }
+          const btn = e.target.closest('[data-picker-action]');
+          if (!btn) return;
+          const action = btn.getAttribute('data-picker-action');
+          const cbs = Array.from(modal.querySelectorAll('.cassava-sheet-cb'));
+          if (action === 'cancel') {
+            cleanup(null);
+          } else if (action === 'select-all') {
+            cbs.forEach(cb => { cb.checked = true; });
+          } else if (action === 'clear-all') {
+            cbs.forEach(cb => { cb.checked = false; });
+          } else if (action === 'confirm') {
+            const selected = cbs.filter(cb => cb.checked).map(cb => cb.value);
+            if (selected.length === 0) {
+              this.notify('Vui lòng chọn ít nhất 1 sheet để import!', 'warning');
+              return;
+            }
+            cleanup(selected);
+          }
+        });
+
+        document.body.appendChild(modal);
+      });
+    }
+
     async importExcel(file, isAdmin, userTeam) {
       if (typeof XLSX === 'undefined') {
         this.notify('Thư viện Excel đang tải, vui lòng thử lại sau giây lát!', 'warning');
@@ -619,90 +786,32 @@
       try {
         const buffer = await file.arrayBuffer();
         const wb = XLSX.read(buffer, { type: 'array', cellDates: true });
-        const firstSheet = wb.SheetNames[0];
-        if (!firstSheet) {
+        if (!wb.SheetNames || wb.SheetNames.length === 0) {
           this.notify('File Excel không có dữ liệu!', 'error');
           return;
         }
-        const rowsAoa = XLSX.utils.sheet_to_json(wb.Sheets[firstSheet], { header: 1, defval: '' });
-        if (!rowsAoa || rowsAoa.length === 0) {
-          this.notify('File Excel trống!', 'warning');
+
+        const selectedSheets = await this.promptSelectSheets(wb);
+        if (!selectedSheets || selectedSheets.length === 0) {
           return;
         }
 
-        let headerIdx = rowsAoa.findIndex(r =>
-          r.some(c => {
-            const t = String(c || '').toLowerCase();
-            return t.includes('tên đội') || t.includes('tên lô') || t.includes('sản lượng') || t.includes('đơn giá');
-          })
-        );
-        if (headerIdx < 0) headerIdx = 0;
-
-        const headers = rowsAoa[headerIdx].map(h => String(h || '').trim().toLowerCase());
-        const findCol = (keywords, fallback) => {
-          const idx = headers.findIndex(h => keywords.some(k => h.includes(k)));
-          return idx >= 0 ? idx : fallback;
-        };
-
-        const colTeam = findCol(['tên đội', 'đội'], 0);
-        const colLo = findCol(['tên lô', 'lô'], 1);
-        const colThua = findCol(['thửa'], 2);
-        const colArea = findCol(['diện tích'], 3);
-        const colGiong = findCol(['giống'], 4);
-        const colDate = findCol(['ngày'], 5);
-        const colXe = findCol(['xe chở', 'xe'], 6);
-        const colQty = findCol(['sản lượng'], 7);
-        const colPrice = findCol(['đơn giá'], 8);
-        const colNhom = findCol(['nhóm'], 10);
-        const colNote = findCol(['ghi chú'], 11);
-
         const defaultTeam = isAdmin ? (this.filterTeam !== 'ALL' ? this.filterTeam : 'Đội 01') : userTeam;
         const imported = [];
-
-        for (let i = headerIdx + 1; i < rowsAoa.length; i++) {
-          const r = rowsAoa[i];
-          if (!r || r.every(c => String(c ?? '').trim() === '')) continue;
-          const rowText = r.map(c => String(c ?? '').trim().toLowerCase()).join(' ');
-          if (rowText.includes('tổng cộng')) continue;
-
-          const lo = String(r[colLo] ?? '').trim();
-          if (lo.toLowerCase().startsWith('cộng')) continue;
-          const thua = String(r[colThua] ?? '').trim();
-          const dienTich = this.parseNumberInput(r[colArea]);
-          const giong = String(r[colGiong] ?? '').trim();
-          const ngayThuHoach = this.normalizeDateValue(r[colDate]);
-          const xeCho = String(r[colXe] ?? '').trim();
-          const sanLuong = this.parseNumberInput(r[colQty]);
-          const donGia = this.parseNumberInput(r[colPrice]);
-          const nhomThuHoach = String(r[colNhom] ?? '').trim();
-          const ghiChu = String(r[colNote] ?? '').trim();
-
-          if (!lo && !thua && !ngayThuHoach && !xeCho && sanLuong === '' && donGia === '' && !nhomThuHoach) continue;
-
-          imported.push({
-            team: isAdmin ? this.normalizeTeamName(r[colTeam], defaultTeam) : userTeam,
-            lo,
-            thua,
-            dienTich,
-            giong,
-            ngayThuHoach,
-            xeCho,
-            sanLuong,
-            donGia,
-            nhomThuHoach,
-            ghiChu
-          });
+        for (const sheetName of selectedSheets) {
+          const sheetRows = this.parseSheetRows(wb.Sheets[sheetName], defaultTeam, isAdmin, userTeam);
+          imported.push(...sheetRows);
         }
 
         if (imported.length === 0) {
-          this.notify('Không tìm thấy dòng dữ liệu hợp lệ trong file Excel!', 'warning');
+          this.notify('Không tìm thấy dòng dữ liệu hợp lệ trong sheet đã chọn!', 'warning');
           return;
         }
 
         this.rows.push(...imported);
         await this.syncToCloud();
         this.refreshAllMounted();
-        this.notify(`Đã import thành công ${imported.length} dòng từ Excel!`, 'success');
+        this.notify(`Đã import thành công ${imported.length} dòng từ ${selectedSheets.length} sheet (${selectedSheets.join(', ')})!`, 'success');
       } catch (err) {
         console.error('Lỗi import Excel Thu Hoạch Mì:', err);
         this.notify('Không đọc được file Excel. Vui lòng kiểm tra định dạng .xlsx/.xls/.csv!', 'error');
