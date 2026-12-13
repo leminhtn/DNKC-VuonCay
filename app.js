@@ -1130,6 +1130,7 @@ class AppController {
     const otherSection = document.getElementById('client-task-other');
     const transportSection = document.getElementById('client-task-transport');
     const mobileBar = document.getElementById('mobile-production-bar');
+    const headerActions = document.getElementById('client-header-actions');
     const activeLabel = document.getElementById('client-active-task-label');
 
     const labelMap = {
@@ -1157,6 +1158,7 @@ class AppController {
     if (taskName === 'rain') {
       if (rainSection) rainSection.classList.remove('hidden');
       if (mobileBar) mobileBar.classList.add('hidden');
+      if (headerActions) headerActions.classList.add('hidden');
       if (window.RainReportManager) {
         const teamName = this.currentUser ? this.currentUser.team : 'Đội 02';
         const mode = (this.currentUser && this.currentUser.role === 'admin') ? 'admin' : 'client';
@@ -1165,6 +1167,7 @@ class AppController {
     } else if (taskName === 'other') {
       if (otherSection) otherSection.classList.remove('hidden');
       if (mobileBar) mobileBar.classList.add('hidden');
+      if (headerActions) headerActions.classList.add('hidden');
       if (window.CassavaReportManager) {
         const teamName = this.currentUser ? this.currentUser.team : 'Đội 02';
         const mode = (this.currentUser && this.currentUser.role === 'admin') ? 'admin' : 'client';
@@ -1173,6 +1176,7 @@ class AppController {
     } else if (taskName === 'transport') {
       if (transportSection) transportSection.classList.remove('hidden');
       if (mobileBar) mobileBar.classList.add('hidden');
+      if (headerActions) headerActions.classList.add('hidden');
       if (window.TransportReportManager) {
         const teamName = this.currentUser ? this.currentUser.team : 'Đội 02';
         const mode = (this.currentUser && this.currentUser.role === 'admin') ? 'admin' : 'client';
@@ -1181,6 +1185,7 @@ class AppController {
     } else {
       if (prodSection) prodSection.classList.remove('hidden');
       if (mobileBar) mobileBar.classList.remove('hidden');
+      if (headerActions) headerActions.classList.remove('hidden');
     }
   }
 

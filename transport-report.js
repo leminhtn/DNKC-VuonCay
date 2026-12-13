@@ -97,6 +97,40 @@
         .replace(/"/g, '&quot;');
     }
 
+    getTodayISO() {
+      const d = new Date();
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}`;
+    }
+
+    fmtDateVN(isoDate) {
+      if (!isoDate) return '';
+      const s = String(isoDate).trim();
+      const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+      return s;
+    }
+
+    parseImportedDate(val) {
+      if (val === undefined || val === null || val === '') return '';
+      if (typeof val === 'number' && isFinite(val) && val > 20000) {
+        // Excel serial date
+        const epoch = new Date(Date.UTC(1899, 11, 30));
+        const dt = new Date(epoch.getTime() + Math.round(val) * 86400000);
+        if (!isNaN(dt.getTime())) {
+          return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+        }
+      }
+      const s = String(val).trim();
+      const iso = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+      if (iso) return `${iso[1]}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`;
+      const vn = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+      if (vn) return `${vn[3]}-${vn[2].padStart(2, '0')}-${vn[1].padStart(2, '0')}`;
+      return '';
+    }
+
     notify(msg, type = 'info') {
       if (window.app && typeof window.app.showToast === 'function') {
         window.app.showToast(msg, type);
@@ -136,7 +170,9 @@
           String(r.vehicleName || '').toLowerCase().includes(q) ||
           String(r.condition || '').toLowerCase().includes(q) ||
           String(r.spareParts || '').toLowerCase().includes(q) ||
-          String(r.note || '').toLowerCase().includes(q)
+          String(r.note || '').toLowerCase().includes(q) ||
+          String(r.date || '').toLowerCase().includes(q) ||
+          this.fmtDateVN(r.date).toLowerCase().includes(q)
         );
       }
       return list;
@@ -261,13 +297,14 @@
                     <th class="p-2.5 border-r border-slate-300 min-w-[200px]">TÌNH TRẠNG</th>
                     <th class="p-2.5 border-r border-slate-300 min-w-[200px]">PHỤ TÙNG THAY THẾ</th>
                     <th class="p-2.5 border-r border-slate-300 min-w-[140px]">GHI CHÚ</th>
+                    <th class="p-2.5 border-r border-slate-300 min-w-[135px]">NGÀY NHẬP/XUẤT</th>
                     <th class="p-2.5 w-12 text-center">Xóa</th>
                   </tr>
                 </thead>
                 <tbody>
                   ${visible.length === 0 ? `
                     <tr>
-                      <td colspan="7" class="p-8 text-center text-slate-400">
+                      <td colspan="8" class="p-8 text-center text-slate-400">
                         <i class="fa-solid fa-tractor text-3xl text-slate-300 mb-2 block"></i>
                         <div class="text-xs sm:text-sm font-medium">Chưa có dữ liệu theo dõi sửa chữa xe cày.</div>
                         <div class="text-[11px] mt-1">Bấm <b>Thêm dòng</b> hoặc <b>Import Excel</b> để bắt đầu nhập liệu.</div>
@@ -308,6 +345,10 @@
                           <input type="text" list="${datalistId}" data-tr-field="note" data-idx="${r._idx}" value="${this.escapeHtml(r.note || '')}"
                             placeholder="Mua mới / Xuất kho"
                             class="w-full bg-transparent hover:bg-slate-50 focus:bg-white border border-transparent focus:border-emerald-400 rounded-md px-2 py-1.5 text-xs sm:text-sm font-medium text-slate-700 outline-none transition">
+                        </td>
+                        <td class="p-1.5 border-r border-slate-200">
+                          <input type="date" data-tr-field="date" data-idx="${r._idx}" value="${this.escapeHtml(r.date || '')}"
+                            class="w-full bg-transparent hover:bg-slate-50 focus:bg-white border border-transparent focus:border-emerald-400 rounded-md px-2 py-1.5 text-xs font-semibold text-slate-700 outline-none transition">
                         </td>
                         <td class="p-1.5 text-center">
                           <button type="button" data-tr-delete="${r._idx}" title="Xóa dòng này"
@@ -376,6 +417,7 @@
             condition: '',
             spareParts: '',
             note: '',
+            date: this.getTodayISO(),
             updatedAt: new Date().toISOString()
           });
           this.saveRowsLocal();
@@ -594,6 +636,7 @@
             const colCondition = String(row[3] ?? '').trim();
             const colSpareParts = String(row[4] ?? '').trim();
             const colNote = String(row[5] ?? '').trim();
+            const colDate = this.parseImportedDate(row[6]);
 
             if (!colVehicle && !colCondition && !colSpareParts) continue;
 
@@ -609,6 +652,7 @@
               condition: colCondition,
               spareParts: colSpareParts,
               note: colNote,
+              date: colDate,
               updatedAt: new Date().toISOString()
             });
             imported++;
@@ -637,8 +681,8 @@
       }
       const visible = this.getVisibleRows(ctx.isAdmin, ctx.userTeam);
       const aoa = [
-        ['BẢNG THEO DÕI VÀ SỬA CHỮA XE CÀY', '', '', '', '', ''],
-        ['STT', 'TÊN ĐỘI', 'TÊN XE', 'TÌNH TRẠNG', 'PHỤ TÙNG THAY THẾ', 'GHI CHÚ']
+        ['BẢNG THEO DÕI VÀ SỬA CHỮA XE CÀY', '', '', '', '', '', ''],
+        ['STT', 'TÊN ĐỘI', 'TÊN XE', 'TÌNH TRẠNG', 'PHỤ TÙNG THAY THẾ', 'GHI CHÚ', 'NGÀY NHẬP/XUẤT']
       ];
       visible.forEach((r, idx) => {
         aoa.push([
@@ -647,19 +691,21 @@
           r.vehicleName || '',
           r.condition || '',
           r.spareParts || '',
-          r.note || ''
+          r.note || '',
+          this.fmtDateVN(r.date || '')
         ]);
       });
 
       const ws = XLSX.utils.aoa_to_sheet(aoa);
-      ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 5 } }];
+      ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 6 } }];
       ws['!cols'] = [
         { wch: 6 },
         { wch: 14 },
         { wch: 14 },
         { wch: 30 },
         { wch: 28 },
-        { wch: 18 }
+        { wch: 18 },
+        { wch: 16 }
       ];
 
       const wb = XLSX.utils.book_new();
@@ -678,7 +724,7 @@
       const todayVN = new Date().toLocaleDateString('vi-VN');
 
       const wrapper = document.createElement('div');
-      wrapper.style.cssText = 'position:fixed;left:-99999px;top:0;width:980px;background:#ffffff;padding:24px;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a;';
+      wrapper.style.cssText = 'position:fixed;left:-99999px;top:0;width:1100px;background:#ffffff;padding:24px;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a;';
       wrapper.innerHTML = `
         <div style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:flex-end;">
           <div style="font-size:12px;font-weight:700;color:#047857;text-transform:uppercase;">CÔNG TY TNHH PTCS ĐỒNG NAI KRATIE — CƠ XƯỞNG VẬN TẢI</div>
@@ -687,23 +733,24 @@
         <table style="width:100%;border-collapse:collapse;font-size:13px;border:1px solid #475569;">
           <thead>
             <tr>
-              <th colspan="6" style="background:#b4e5a2;color:#0f172a;font-size:16px;font-weight:800;padding:10px;border:1px solid #475569;text-align:center;">
+              <th colspan="7" style="background:#b4e5a2;color:#0f172a;font-size:16px;font-weight:800;padding:10px;border:1px solid #475569;text-align:center;">
                 BẢNG THEO DÕI VÀ SỬA CHỮA XE CÀY
               </th>
             </tr>
             <tr style="background:#caeefb;color:#0f172a;font-weight:700;text-align:center;">
-              <th style="padding:8px;border:1px solid #475569;width:54px;">STT</th>
-              <th style="padding:8px;border:1px solid #475569;width:110px;">TÊN ĐỘI</th>
-              <th style="padding:8px;border:1px solid #475569;width:110px;">TÊN XE</th>
+              <th style="padding:8px;border:1px solid #475569;width:50px;">STT</th>
+              <th style="padding:8px;border:1px solid #475569;width:100px;">TÊN ĐỘI</th>
+              <th style="padding:8px;border:1px solid #475569;width:100px;">TÊN XE</th>
               <th style="padding:8px;border:1px solid #475569;">TÌNH TRẠNG</th>
               <th style="padding:8px;border:1px solid #475569;">PHỤ TÙNG THAY THẾ</th>
-              <th style="padding:8px;border:1px solid #475569;width:140px;">GHI CHÚ</th>
+              <th style="padding:8px;border:1px solid #475569;width:125px;">GHI CHÚ</th>
+              <th style="padding:8px;border:1px solid #475569;width:130px;">NGÀY NHẬP/XUẤT</th>
             </tr>
           </thead>
           <tbody>
             ${visible.length === 0 ? `
               <tr>
-                <td colspan="6" style="padding:18px;text-align:center;color:#64748b;border:1px solid #94a3b8;">Chưa có dữ liệu</td>
+                <td colspan="7" style="padding:18px;text-align:center;color:#64748b;border:1px solid #94a3b8;">Chưa có dữ liệu</td>
               </tr>
             ` : visible.map((r, i) => `
               <tr style="background:${i % 2 === 0 ? '#ffffff' : '#f8fafc'};">
@@ -713,6 +760,7 @@
                 <td style="padding:8px;border:1px solid #94a3b8;">${this.escapeHtml(r.condition || '')}</td>
                 <td style="padding:8px;border:1px solid #94a3b8;">${this.escapeHtml(r.spareParts || '')}</td>
                 <td style="padding:8px;border:1px solid #94a3b8;text-align:center;">${this.escapeHtml(r.note || '')}</td>
+                <td style="padding:8px;border:1px solid #94a3b8;text-align:center;font-weight:600;">${this.escapeHtml(this.fmtDateVN(r.date || ''))}</td>
               </tr>
             `).join('')}
           </tbody>
@@ -721,13 +769,43 @@
       document.body.appendChild(wrapper);
 
       try {
-        const canvas = await html2canvas(wrapper, { scale: 2, backgroundColor: '#ffffff' });
-        const link = document.createElement('a');
+        const modal = document.getElementById('modal-image-preview');
+        const imgEl = document.getElementById('image-preview-element');
+        const spinner = document.getElementById('image-loading-spinner');
+        const dl = document.getElementById('btn-download-image-file');
+
+        if (modal) modal.classList.remove('hidden');
+        if (spinner) spinner.classList.remove('hidden');
+        if (imgEl) imgEl.classList.add('hidden');
+
+        const canvas = await html2canvas(wrapper, {
+          scale: 2,
+          backgroundColor: '#ffffff',
+          useCORS: true,
+          logging: false
+        });
+        const dataUrl = canvas.toDataURL('image/png');
         const today = new Date().toISOString().slice(0, 10);
-        link.download = `Bang_Sua_Chua_Xe_Cay_${today}.png`;
-        link.href = canvas.toDataURL('image/png');
-        link.click();
-        this.notify('Đã xuất ảnh báo cáo thành công!', 'success');
+        const fileName = `CoXuongVanTai_SuaChuaXeCay_${today}.png`;
+
+        if (window.app) {
+          window.app.currentCanvas = canvas;
+        }
+        if (imgEl) {
+          imgEl.src = dataUrl;
+          imgEl.classList.remove('hidden');
+        }
+        if (spinner) spinner.classList.add('hidden');
+        if (dl) {
+          dl.href = dataUrl;
+          dl.download = fileName;
+        }
+        if (window.app && typeof window.app.resetImagePreviewZoom === 'function') {
+          window.app.resetImagePreviewZoom();
+        }
+        try {
+          history.pushState({ modal: 'image' }, '');
+        } catch (err) {}
       } catch (e) {
         console.error('Lỗi xuất ảnh Cơ Xưởng Vận Tải:', e);
         this.notify('Không thể xuất ảnh báo cáo', 'error');
