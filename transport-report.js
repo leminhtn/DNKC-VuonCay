@@ -139,8 +139,10 @@
 
     mount(containerId, context = {}) {
       const isAdmin = context.mode === 'admin' || context.team === 'ADMIN';
-      const userTeam = isAdmin ? 'ADMIN' : normalizeTeamName(context.team || 'Đội 02');
-      this.mountedContainers.set(containerId, { isAdmin, userTeam });
+      const readOnly = !!context.readOnly;
+      const canManageAll = !!(isAdmin || context.canManageAll);
+      const userTeam = canManageAll ? 'ADMIN' : normalizeTeamName(context.team || 'Đội 02');
+      this.mountedContainers.set(containerId, { isAdmin, readOnly, canManageAll, userTeam });
       this.render(containerId);
       this.loadFromCloudIfNeeded();
     }
@@ -183,9 +185,10 @@
     render(containerId) {
       const container = document.getElementById(containerId);
       if (!container) return;
-      const ctx = this.mountedContainers.get(containerId) || { isAdmin: false, userTeam: 'Đội 02' };
-      const { isAdmin, userTeam } = ctx;
-      const visible = this.getVisibleRows(isAdmin, userTeam);
+      const ctx = this.mountedContainers.get(containerId) || { isAdmin: false, readOnly: false, canManageAll: false, userTeam: 'Đội 02' };
+      const { isAdmin, readOnly, canManageAll, userTeam } = ctx;
+      const showAllTeams = isAdmin || canManageAll;
+      const visible = this.getVisibleRows(showAllTeams, userTeam);
 
       const filterTeamSet = new Set(TEAM_OPTIONS);
       this.rows.forEach(r => {
@@ -222,7 +225,12 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-              ${isAdmin ? `
+              ${readOnly ? `
+                <span class="bg-amber-50 text-amber-800 border border-amber-300 text-xs font-bold px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1">
+                  <i class="fa-regular fa-eye"></i> Chỉ xem
+                </span>
+              ` : ''}
+              ${showAllTeams ? `
                 <select data-tr-role="filter-team" class="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-700 outline-none">
                   <option value="ALL" ${this.filterTeam === 'ALL' ? 'selected' : ''}>Tất cả các đội</option>
                   ${filterTeamOptions.map(t => `<option value="${this.escapeHtml(t)}" ${this.filterTeam === t ? 'selected' : ''}>${this.escapeHtml(t)}</option>`).join('')}
@@ -233,6 +241,7 @@
                 <input type="text" data-tr-role="search" value="${this.escapeHtml(this.searchQuery)}" placeholder="Tìm xe, phụ tùng..."
                   class="pl-7 pr-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 w-36 sm:w-44 focus:ring-2 focus:ring-emerald-500 focus:bg-white outline-none">
               </div>
+              ${!readOnly ? `
               <button type="button" data-tr-action="add-row"
                 class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow-sm transition active:scale-95">
                 <i class="fa-solid fa-plus"></i> Thêm dòng
@@ -246,6 +255,7 @@
                 class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 transition">
                 <i class="fa-solid fa-file-import"></i> Import Excel
               </button>
+              ` : ''}
               <button type="button" data-tr-action="export-excel"
                 class="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 transition">
                 <i class="fa-solid fa-file-excel"></i> Xuất Excel
@@ -254,10 +264,12 @@
                 class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow-sm transition active:scale-95">
                 <i class="fa-solid fa-image"></i> Xuất Ảnh
               </button>
+              ${!readOnly ? `
               <button type="button" data-tr-action="clear-all" title="Xóa toàn bộ dữ liệu"
                 class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 transition">
                 <i class="fa-solid fa-trash-can"></i> Xóa tất cả
               </button>
+              ` : ''}
             </div>
           </div>
 
@@ -381,12 +393,20 @@
       `;
 
       this.bindContainerEvents(containerId, ctx);
+
+      if (readOnly) {
+        container.querySelectorAll('tbody input, tbody select, [data-tr-team-picker], [data-tr-delete]').forEach(el => {
+          el.disabled = true;
+          el.classList.add('pointer-events-none', 'opacity-80');
+        });
+      }
     }
 
     bindContainerEvents(containerId, ctx) {
       const container = document.getElementById(containerId);
       if (!container) return;
-      const { isAdmin, userTeam } = ctx;
+      const { isAdmin, canManageAll, userTeam } = ctx;
+      const showAll = !!(isAdmin || canManageAll);
 
       const filterEl = container.querySelector('[data-tr-role="filter-team"]');
       if (filterEl) {
@@ -413,13 +433,13 @@
       const btnAdd = container.querySelector('[data-tr-action="add-row"]');
       if (btnAdd) {
         btnAdd.addEventListener('click', () => {
-          const defaultTeam = isAdmin
+          const defaultTeam = showAll
             ? (this.filterTeam !== 'ALL' ? this.filterTeam : 'Đội 01')
             : userTeam;
           this.rows.push({
             id: 'TR_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
             team: defaultTeam,
-            ownerTeam: isAdmin ? defaultTeam : userTeam,
+            ownerTeam: showAll ? defaultTeam : userTeam,
             vehicleName: '',
             condition: '',
             spareParts: '',
@@ -481,15 +501,15 @@
       const btnClear = container.querySelector('[data-tr-action="clear-all"]');
       if (btnClear) {
         btnClear.addEventListener('click', async () => {
-          const scopeText = isAdmin && this.filterTeam === 'ALL'
+          const scopeText = showAll && this.filterTeam === 'ALL'
             ? 'toàn bộ dữ liệu Bảng Sửa Chữa Xe Cày'
-            : `toàn bộ dữ liệu của ${isAdmin ? this.filterTeam : userTeam}`;
+            : `toàn bộ dữ liệu của ${showAll ? this.filterTeam : userTeam}`;
           if (!confirm(`Bạn có chắc muốn xóa ${scopeText} không?`)) return;
 
-          if (isAdmin && this.filterTeam === 'ALL') {
+          if (showAll && this.filterTeam === 'ALL') {
             this.rows = [];
           } else {
-            const targetTeam = isAdmin ? this.filterTeam : userTeam;
+            const targetTeam = showAll ? this.filterTeam : userTeam;
             this.rows = this.rows.filter(r => normalizeTeamName(r.team) !== targetTeam);
           }
           await this.syncToCloud();
@@ -634,7 +654,8 @@
 
           const startRow = headerIdx >= 0 ? headerIdx + 1 : 0;
           let imported = 0;
-          const { isAdmin, userTeam } = ctx;
+          const { isAdmin, canManageAll, userTeam } = ctx;
+          const showAll = !!(isAdmin || canManageAll);
 
           for (let i = startRow; i < matrix.length; i++) {
             const row = matrix[i];
@@ -649,14 +670,14 @@
 
             if (!colVehicle && !colCondition && !colSpareParts) continue;
 
-            const resolvedTeam = isAdmin
+            const resolvedTeam = showAll
               ? normalizeTeamName(colTeam || 'Đội 01')
               : (colTeam ? normalizeTeamName(colTeam) : userTeam);
 
             this.rows.push({
               id: 'TR_' + Date.now() + '_' + i,
               team: resolvedTeam,
-              ownerTeam: isAdmin ? resolvedTeam : userTeam,
+              ownerTeam: showAll ? resolvedTeam : userTeam,
               vehicleName: colVehicle,
               condition: colCondition,
               spareParts: colSpareParts,
@@ -689,7 +710,7 @@
         this.notify('Thư viện xuất Excel (SheetJS) chưa sẵn sàng', 'error');
         return;
       }
-      const visible = this.getVisibleRows(ctx.isAdmin, ctx.userTeam);
+      const visible = this.getVisibleRows(!!(ctx.isAdmin || ctx.canManageAll), ctx.userTeam);
       const aoa = [
         ['BẢNG THEO DÕI VÀ SỬA CHỮA XE CÀY', '', '', '', '', '', '', ''],
         ['STT', 'TÊN ĐỘI', 'TÊN XE', 'TÌNH TRẠNG', 'PHỤ TÙNG THAY THẾ', 'GHI CHÚ', 'NGÀY NHẬP XƯỞNG', 'NGÀY XUẤT XƯỞNG']
@@ -732,7 +753,7 @@
         this.notify('Thư viện xuất ảnh chưa sẵn sàng', 'error');
         return;
       }
-      const visible = this.getVisibleRows(ctx.isAdmin, ctx.userTeam);
+      const visible = this.getVisibleRows(!!(ctx.isAdmin || ctx.canManageAll), ctx.userTeam);
       const todayVN = new Date().toLocaleDateString('vi-VN');
 
       const wrapper = document.createElement('div');

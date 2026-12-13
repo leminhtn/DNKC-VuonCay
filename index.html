@@ -372,6 +372,24 @@
     <!-- Main Content Form -->
     <main class="max-w-7xl mx-auto px-4 py-4 w-full flex-1">
       <div id="client-task-production">
+      <!-- Banner chế độ Chỉ Xem -->
+      <div id="client-production-readonly-banner"
+        class="hidden bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-3 mb-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2 font-bold">
+          <i class="fa-solid fa-eye text-amber-600 text-sm"></i>
+          <span>Chế độ Chỉ Xem — Tài khoản của bạn chỉ có quyền xem Báo Cáo Sản Xuất.</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="font-semibold text-amber-800">Xem báo cáo:</label>
+          <select id="cxvt-view-team-select"
+            class="bg-white border border-amber-300 rounded-lg px-2.5 py-1 text-xs font-bold text-slate-800 outline-none">
+            <option value="Đội 01">Đội sản xuất 01</option>
+            <option value="Đội 02">Đội sản xuất 02</option>
+            <option value="Đội 03">Đội sản xuất 03</option>
+          </select>
+        </div>
+      </div>
+
       <!-- Thanh chọn ngày & thao tác nhanh -->
       <div
         class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 mb-4 flex flex-wrap items-center justify-between gap-4">
@@ -719,27 +737,66 @@
             <span>Tạo Tài Khoản Mới</span>
           </h3>
           <p class="text-xs text-slate-500 mb-3.5">Thêm tài khoản mới cho Đội sản xuất hoặc bộ phận (VD: Đội 04, Cơ Xưởng, Vận Tải...). Tài khoản mới sẽ tự động hiển thị trên màn hình đăng nhập.</p>
-          <form id="form-add-team-account" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
-            <div>
-              <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Tên tài khoản / Đội <span class="text-rose-500">*</span></label>
-              <input type="text" id="input-new-acc-team" required placeholder="VD: Đội 04, Cơ Xưởng..."
-                class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white">
+          <form id="form-add-team-account" class="space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Tên tài khoản / Đội <span class="text-rose-500">*</span></label>
+                <input type="text" id="input-new-acc-team" required placeholder="VD: Đội 04, CXVT..."
+                  class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white">
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Tên người dùng / Đội trưởng <span class="text-rose-500">*</span></label>
+                <input type="text" id="input-new-acc-leader" required placeholder="VD: Nguyễn Văn A"
+                  class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-medium outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white">
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Mật khẩu / Mã PIN <span class="text-rose-500">*</span></label>
+                <input type="text" id="input-new-acc-pin" required placeholder="VD: 123456" value="123456"
+                  class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono font-bold outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white">
+              </div>
+              <div>
+                <button type="submit"
+                  class="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2.5 rounded-lg transition shadow flex items-center justify-center gap-1.5 active:scale-95">
+                  <i class="fa-solid fa-plus"></i> Thêm Tài Khoản
+                </button>
+              </div>
             </div>
-            <div>
-              <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Tên người dùng / Đội trưởng <span class="text-rose-500">*</span></label>
-              <input type="text" id="input-new-acc-leader" required placeholder="VD: Nguyễn Văn A"
-                class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-medium outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white">
-            </div>
-            <div>
-              <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Mật khẩu / Mã PIN <span class="text-rose-500">*</span></label>
-              <input type="text" id="input-new-acc-pin" required placeholder="VD: 123456" value="123456"
-                class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono font-bold outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white">
-            </div>
-            <div>
-              <button type="submit"
-                class="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2.5 rounded-lg transition shadow flex items-center justify-center gap-1.5 active:scale-95">
-                <i class="fa-solid fa-plus"></i> Thêm Tài Khoản
-              </button>
+            <div class="pt-2 border-t border-slate-100">
+              <div class="text-[11px] font-bold text-slate-500 uppercase mb-2">Phân quyền cho tài khoản mới (mặc định: Chỉ xem):</div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                <label class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
+                  <span class="font-semibold text-slate-700">Sản xuất</span>
+                  <select id="input-new-acc-perm-production" class="bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-bold text-slate-700 outline-none">
+                    <option value="view" selected>Chỉ xem</option>
+                    <option value="edit">Thao tác</option>
+                    <option value="none">Ẩn</option>
+                  </select>
+                </label>
+                <label class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
+                  <span class="font-semibold text-slate-700">Lượng mưa</span>
+                  <select id="input-new-acc-perm-rain" class="bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-bold text-slate-700 outline-none">
+                    <option value="view" selected>Chỉ xem</option>
+                    <option value="edit">Thao tác</option>
+                    <option value="none">Ẩn</option>
+                  </select>
+                </label>
+                <label class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
+                  <span class="font-semibold text-slate-700">Thu hoạch mì</span>
+                  <select id="input-new-acc-perm-other" class="bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-bold text-slate-700 outline-none">
+                    <option value="view" selected>Chỉ xem</option>
+                    <option value="edit">Thao tác</option>
+                    <option value="none">Ẩn</option>
+                  </select>
+                </label>
+                <label class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
+                  <span class="font-semibold text-slate-700">Cơ xưởng VT</span>
+                  <select id="input-new-acc-perm-transport" class="bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-bold text-slate-700 outline-none">
+                    <option value="view" selected>Chỉ xem</option>
+                    <option value="edit">Thao tác</option>
+                    <option value="none">Ẩn</option>
+                  </select>
+                </label>
+              </div>
             </div>
           </form>
         </div>
@@ -760,10 +817,11 @@
             <table class="w-full text-xs sm:text-sm text-left">
               <thead>
                 <tr class="text-slate-400 uppercase text-[11px] border-b border-slate-200">
-                  <th class="pb-3 font-semibold">Tài Khoản / Đội</th>
-                  <th class="pb-3 font-semibold">Tên Người Dùng Mặc Định</th>
-                  <th class="pb-3 font-semibold">Mật Khẩu / Mã PIN Ca Trực</th>
-                  <th class="pb-3 font-semibold text-center">Thao Tác</th>
+                  <th class="pb-3 font-semibold min-w-[115px]">Tài Khoản / Đội</th>
+                  <th class="pb-3 font-semibold min-w-[140px]">Tên Người Dùng</th>
+                  <th class="pb-3 font-semibold min-w-[120px]">Mật Khẩu / PIN</th>
+                  <th class="pb-3 font-semibold min-w-[290px]">Phân Quyền Chức Năng</th>
+                  <th class="pb-3 font-semibold text-center min-w-[110px]">Thao Tác</th>
                 </tr>
               </thead>
               <tbody id="admin-accounts-tbody" class="divide-y divide-slate-100">
@@ -1266,10 +1324,10 @@
 
   <!-- Script ứng dụng -->
   <script src="firebase-config.js?v=54.0"></script>
-  <script src="rain-report.js?v=1.9"></script>
-  <script src="cassava-report.js?v=2.4"></script>
-  <script src="transport-report.js?v=1.6"></script>
-  <script src="app.js?v=60.0"></script>
+  <script src="rain-report.js?v=2.0"></script>
+  <script src="cassava-report.js?v=2.5"></script>
+  <script src="transport-report.js?v=1.7"></script>
+  <script src="app.js?v=62.0"></script>
   <script>
     // Đăng ký Service Worker an toàn (chống vòng lặp reload liên tục trên điện thoại)
     if ('serviceWorker' in navigator) {

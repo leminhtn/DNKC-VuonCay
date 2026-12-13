@@ -131,8 +131,10 @@
 
     mount(containerId, context = {}) {
       const isAdmin = context.mode === 'admin' || context.team === 'ADMIN';
-      const userTeam = isAdmin ? 'ADMIN' : (context.team || 'Đội 02');
-      this.mountedContainers.set(containerId, { isAdmin, userTeam });
+      const readOnly = !!context.readOnly;
+      const viewAllTeams = !!(isAdmin || context.viewAllTeams);
+      const userTeam = viewAllTeams ? 'ADMIN' : (context.team || 'Đội 02');
+      this.mountedContainers.set(containerId, { isAdmin, readOnly, viewAllTeams, userTeam });
       this.render(containerId);
       this.loadFromCloudIfNeeded();
     }
@@ -160,9 +162,9 @@
     render(containerId) {
       const container = document.getElementById(containerId);
       if (!container) return;
-      const ctx = this.mountedContainers.get(containerId) || { isAdmin: false, userTeam: 'Đội 02' };
-      const { isAdmin, userTeam } = ctx;
-      const visible = this.getVisibleRows(isAdmin, userTeam);
+      const ctx = this.mountedContainers.get(containerId) || { isAdmin: false, readOnly: false, viewAllTeams: false, userTeam: 'Đội 02' };
+      const { isAdmin, readOnly, viewAllTeams, userTeam } = ctx;
+      const visible = this.getVisibleRows(viewAllTeams || isAdmin, userTeam);
 
       let totalQty = 0;
       let totalAmount = 0;
@@ -214,12 +216,18 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-              ${isAdmin ? `
+              ${readOnly ? `
+                <span class="bg-amber-50 text-amber-800 border border-amber-300 text-xs font-bold px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1">
+                  <i class="fa-regular fa-eye"></i> Chỉ xem
+                </span>
+              ` : ''}
+              ${(viewAllTeams || isAdmin) ? `
                 <select data-cassava-role="filter-team" class="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-700 outline-none">
                   <option value="ALL" ${this.filterTeam === 'ALL' ? 'selected' : ''}>Tất cả các đội</option>
                   ${TEAMS.map(t => `<option value="${t}" ${this.filterTeam === t ? 'selected' : ''}>${formatTeamLabel(t)}</option>`).join('')}
                 </select>
               ` : ''}
+              ${!readOnly ? `
               <button type="button" data-cassava-action="add-row"
                 class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow-sm transition active:scale-95">
                 <i class="fa-solid fa-plus"></i> Thêm dòng
@@ -233,6 +241,7 @@
                 class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 transition">
                 <i class="fa-solid fa-file-import"></i> Import Excel
               </button>
+              ` : ''}
               <button type="button" data-cassava-action="export-excel"
                 class="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 transition">
                 <i class="fa-solid fa-file-excel"></i> Export Excel
@@ -249,10 +258,12 @@
                   <i class="fa-solid fa-image"></i> Xuất Ảnh
                 </button>
               </div>
+              ${!readOnly ? `
               <button type="button" data-cassava-action="clear-all" title="Xóa toàn bộ dữ liệu Thu Hoạch Mì"
                 class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 transition">
                 <i class="fa-solid fa-trash-can"></i> Xóa tất cả
               </button>
+              ` : ''}
             </div>
           </div>
 
@@ -453,7 +464,13 @@
         </div>
       `;
 
-      this.bindEvents(containerId, defaultTeamForNew, isAdmin, userTeam);
+      this.bindEvents(containerId, defaultTeamForNew, viewAllTeams || isAdmin, userTeam);
+      if (readOnly) {
+        container.querySelectorAll('tbody input, tbody select, tbody button').forEach(el => {
+          el.disabled = true;
+          el.classList.add('pointer-events-none', 'opacity-80');
+        });
+      }
     }
 
     bindEvents(containerId, defaultTeamForNew, isAdmin, userTeam) {

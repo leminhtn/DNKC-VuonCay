@@ -146,6 +146,87 @@ class AppController {
     return trimmed;
   }
 
+  // ==================== PHÂN QUYỀN TÀI KHOẢN ====================
+  isAdminUser() {
+    return !!(this.currentUser && (this.currentUser.role === 'admin' || String(this.currentUser.team || '').trim().toUpperCase() === 'ADMIN'));
+  }
+
+  isProductionTeamName(teamName) {
+    return /^Đội\s+\d+$/i.test(String(teamName || '').trim());
+  }
+
+  getDefaultPermissionsForTeam() {
+    // Mặc định an toàn khi tài khoản chưa được Admin cấu hình quyền: Chỉ xem
+    return { production: 'view', rain: 'view', other: 'view', transport: 'view' };
+  }
+
+  getAccountPermissions(teamName) {
+    const defaults = this.getDefaultPermissionsForTeam();
+    const acc = (this.teamAccounts || []).find(a => String(a.team || '').trim().toLowerCase() === String(teamName || '').trim().toLowerCase());
+    if (acc && acc.permissions && typeof acc.permissions === 'object') {
+      return {
+        production: acc.permissions.production || defaults.production,
+        rain: acc.permissions.rain || defaults.rain,
+        other: acc.permissions.other || defaults.other,
+        transport: acc.permissions.transport || defaults.transport
+      };
+    }
+    return defaults;
+  }
+
+  canViewModule(moduleKey) {
+    if (this.isAdminUser()) return true;
+    if (!this.currentUser) return false;
+    const perms = this.getAccountPermissions(this.currentUser.team);
+    return perms[moduleKey] !== 'none';
+  }
+
+  canEditModule(moduleKey) {
+    if (this.isAdminUser()) return true;
+    if (!this.currentUser) return false;
+    const perms = this.getAccountPermissions(this.currentUser.team);
+    return perms[moduleKey] === 'edit';
+  }
+
+  getActiveProductionTeamId() {
+    if (!this.canEditModule('production') && !this.isProductionTeamName(this.currentUser ? this.currentUser.team : '')) {
+      const sel = document.getElementById('cxvt-view-team-select');
+      return (sel && sel.value) ? sel.value : 'Đội 01';
+    }
+    return this.currentUser ? this.currentUser.team : 'Đội 02';
+  }
+
+  applyProductionReadOnlyState() {
+    const canEdit = this.canEditModule('production');
+    const banner = document.getElementById('client-production-readonly-banner');
+    if (banner) banner.classList.toggle('hidden', canEdit);
+
+    const toggleHide = (id) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle('hidden', !canEdit);
+    };
+    toggleHide('btn-save-report');
+    toggleHide('btn-add-team-row');
+    toggleHide('btn-add-other-task');
+    toggleHide('quick-tasks-bar');
+    toggleHide('btn-mobile-save');
+
+    const lockContainer = (containerId) => {
+      const root = document.getElementById(containerId);
+      if (!root) return;
+      root.querySelectorAll('input, select, textarea, button').forEach(el => {
+        el.disabled = !canEdit;
+        if (!canEdit) {
+          el.classList.add('opacity-75', 'pointer-events-none');
+        } else {
+          el.classList.remove('opacity-75', 'pointer-events-none');
+        }
+      });
+    };
+    lockContainer('tapping-rows-container');
+    lockContainer('other-tasks-container');
+  }
+
   getTodayDateString() {
     const today = new Date();
     const yyyy = today.getFullYear();
@@ -455,6 +536,13 @@ class AppController {
         this.showHomeScreen();
       });
     });
+
+    const cxvtTeamSel = document.getElementById('cxvt-view-team-select');
+    if (cxvtTeamSel) {
+      cxvtTeamSel.addEventListener('change', () => {
+        this.loadReportForCurrentDate();
+      });
+    }
 
     // Gắn sự kiện các chức năng Admin
     this.bindAdminEvents();
@@ -1059,6 +1147,29 @@ class AppController {
         this.homeSyncStatus.textContent = 'Chế độ Offline • Lưu an toàn trên máy';
       }
     }
+
+    // Cập nhật quyền hiển thị / "Chỉ xem" lên các thẻ Trang chủ theo phân quyền của Admin
+    document.querySelectorAll('.home-module-card').forEach(card => {
+      const mod = card.getAttribute('data-home-module');
+      const existingBadge = card.querySelector('.home-readonly-badge');
+      if (existingBadge) existingBadge.remove();
+      if (!this.currentUser) {
+        card.classList.remove('hidden');
+        return;
+      }
+      if (!this.canViewModule(mod)) {
+        card.classList.add('hidden');
+        return;
+      }
+      card.classList.remove('hidden');
+      if (!this.canEditModule(mod)) {
+        card.classList.add('relative');
+        const badge = document.createElement('span');
+        badge.className = 'home-readonly-badge absolute top-2.5 left-2.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200';
+        badge.innerHTML = '<i class="fa-regular fa-eye mr-0.5"></i> Chỉ xem';
+        card.appendChild(badge);
+      }
+    });
   }
 
   openHomeModule(moduleKey) {
@@ -1155,44 +1266,60 @@ class AppController {
     if (otherSection) otherSection.classList.add('hidden');
     if (transportSection) transportSection.classList.add('hidden');
 
+    const isAdmin = this.isAdminUser();
+    const teamName = this.currentUser ? this.currentUser.team : 'Đội 02';
+    const isProdTeam = this.isProductionTeamName(teamName);
+
     if (taskName === 'rain') {
       if (rainSection) rainSection.classList.remove('hidden');
       if (mobileBar) mobileBar.classList.add('hidden');
       if (headerActions) headerActions.classList.add('hidden');
       if (window.RainReportManager) {
-        const teamName = this.currentUser ? this.currentUser.team : 'Đội 02';
-        const mode = (this.currentUser && this.currentUser.role === 'admin') ? 'admin' : 'client';
-        window.RainReportManager.mount('client-rain-root', { mode, team: teamName });
+        const readOnly = !this.canEditModule('rain');
+        window.RainReportManager.mount('client-rain-root', {
+          mode: isAdmin ? 'admin' : 'client',
+          team: (!isProdTeam || isAdmin) ? 'ALL' : teamName,
+          readOnly
+        });
       }
     } else if (taskName === 'other') {
       if (otherSection) otherSection.classList.remove('hidden');
       if (mobileBar) mobileBar.classList.add('hidden');
       if (headerActions) headerActions.classList.add('hidden');
       if (window.CassavaReportManager) {
-        const teamName = this.currentUser ? this.currentUser.team : 'Đội 02';
-        const mode = (this.currentUser && this.currentUser.role === 'admin') ? 'admin' : 'client';
-        window.CassavaReportManager.mount('client-cassava-root', { mode, team: teamName });
+        const readOnly = !this.canEditModule('other');
+        window.CassavaReportManager.mount('client-cassava-root', {
+          mode: isAdmin ? 'admin' : 'client',
+          team: teamName,
+          readOnly,
+          viewAllTeams: isAdmin || !isProdTeam
+        });
       }
     } else if (taskName === 'transport') {
       if (transportSection) transportSection.classList.remove('hidden');
       if (mobileBar) mobileBar.classList.add('hidden');
       if (headerActions) headerActions.classList.add('hidden');
       if (window.TransportReportManager) {
-        const teamName = this.currentUser ? this.currentUser.team : 'Đội 02';
-        const mode = (this.currentUser && this.currentUser.role === 'admin') ? 'admin' : 'client';
-        window.TransportReportManager.mount('client-transport-root', { mode, team: teamName });
+        const canEditTransport = this.canEditModule('transport');
+        window.TransportReportManager.mount('client-transport-root', {
+          mode: isAdmin ? 'admin' : 'client',
+          team: teamName,
+          readOnly: !canEditTransport,
+          canManageAll: isAdmin || (canEditTransport && !isProdTeam) || !isProdTeam
+        });
       }
     } else {
       if (prodSection) prodSection.classList.remove('hidden');
       if (mobileBar) mobileBar.classList.remove('hidden');
       if (headerActions) headerActions.classList.remove('hidden');
+      this.applyProductionReadOnlyState();
     }
   }
 
   // Khởi tạo biểu mẫu theo ngày: giữ nguyên dữ liệu hiện có trong ngày khi làm mới app, đồng bộ từ Firebase nếu thiết bị khác đã cập nhật mới hơn, và tự động reset về ban đầu khi qua ngày khác
   async loadReportForCurrentDate() {
     this.checkDailyReset(false);
-    const teamId = this.currentUser ? this.currentUser.team : 'Đội 02';
+    const teamId = this.getActiveProductionTeamId();
     this.currentReportId = null;
 
     const draft = this.loadCurrentDraft(teamId);
@@ -1206,6 +1333,7 @@ class AppController {
       }
       this.renderTappingRows();
       this.renderOtherTasks();
+      this.applyProductionReadOnlyState();
     } else {
       this.tappingRows = this.getDefaultTappingRows(teamId);
       this.otherTasks = this.getDefaultOtherTasks(teamId);
@@ -1214,6 +1342,7 @@ class AppController {
       }
       this.renderTappingRows();
       this.renderOtherTasks();
+      this.applyProductionReadOnlyState();
     }
 
     // Kiểm tra dữ liệu mới nhất từ local/Firebase (từ điện thoại hoặc thiết bị khác)
@@ -1601,6 +1730,10 @@ class AppController {
 
   // Lưu Báo Cáo: Tự động đồng bộ lên Firebase ngay tức thì và tự động xóa sạch dữ liệu làm mới form
   async saveCurrentReport() {
+    if (!this.canEditModule('production')) {
+      this.showToast('Tài khoản của bạn chỉ có quyền xem Báo Cáo Sản Xuất!', 'warning');
+      return;
+    }
     const teamId = this.currentUser ? this.currentUser.team : 'Đội 02';
     const reporter = this.currentUser ? this.currentUser.fullName : 'Đội trưởng';
 
@@ -2825,10 +2958,23 @@ class AppController {
           return;
         }
 
+        const permProd = document.getElementById('input-new-acc-perm-production');
+        const permRain = document.getElementById('input-new-acc-perm-rain');
+        const permOther = document.getElementById('input-new-acc-perm-other');
+        const permTrans = document.getElementById('input-new-acc-perm-transport');
+
+        const newPermissions = {
+          production: permProd ? permProd.value : 'view',
+          rain: permRain ? permRain.value : 'view',
+          other: permOther ? permOther.value : 'view',
+          transport: permTrans ? permTrans.value : 'view'
+        };
+
         this.teamAccounts.push({
           team: teamName,
           leader: leaderName,
-          pin: pinVal || '123456'
+          pin: pinVal || '123456',
+          permissions: newPermissions
         });
         this.saveTeamAccounts();
         this.renderAdminAccounts();
@@ -2837,6 +2983,10 @@ class AppController {
         if (teamInput) teamInput.value = '';
         if (leaderInput) leaderInput.value = '';
         if (pinInput) pinInput.value = '123456';
+        if (permProd) permProd.value = 'view';
+        if (permRain) permRain.value = 'view';
+        if (permOther) permOther.value = 'view';
+        if (permTrans) permTrans.value = 'view';
       });
     }
 
@@ -3184,14 +3334,33 @@ class AppController {
     this.adminAccountsTbody.innerHTML = '';
 
     this.teamAccounts.forEach((acc, idx) => {
+      const perms = this.getAccountPermissions(acc.team);
+      const renderPermSelect = (modKey, label) => {
+        const val = perms[modKey] || 'view';
+        const colorCls = val === 'edit'
+          ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+          : (val === 'none' ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-slate-50 border-slate-200 text-slate-700');
+        return `
+          <label class="flex items-center justify-between gap-1.5 text-[11px]">
+            <span class="font-semibold text-slate-600 truncate">${label}:</span>
+            <select data-idx="${idx}" data-perm-mod="${modKey}"
+              class="acc-perm-select ${colorCls} border rounded-md px-1.5 py-0.5 text-[11px] font-bold outline-none cursor-pointer">
+              <option value="edit" ${val === 'edit' ? 'selected' : ''}>Thao tác</option>
+              <option value="view" ${val === 'view' ? 'selected' : ''}>Chỉ xem</option>
+              <option value="none" ${val === 'none' ? 'selected' : ''}>Ẩn</option>
+            </select>
+          </label>
+        `;
+      };
+
       const tr = document.createElement('tr');
       tr.className = 'hover:bg-slate-50 transition';
       tr.innerHTML = `
-        <td class="py-3 font-bold text-slate-800">${this.formatTeamDisplayName(acc.team)}</td>
-        <td class="py-3">
+        <td class="py-3 pr-2 font-bold text-slate-800 align-top">${this.formatTeamDisplayName(acc.team)}</td>
+        <td class="py-3 pr-2 align-top">
           <input type="text" value="${acc.leader || ''}" data-idx="${idx}" class="acc-leader-input w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium outline-none focus:ring-1 focus:ring-emerald-500">
         </td>
-        <td class="py-3">
+        <td class="py-3 pr-2 align-top">
           <div class="relative flex items-center">
             <input type="password" value="${acc.pin || '123456'}" data-idx="${idx}" class="acc-pin-input w-full p-2 pr-8 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold outline-none focus:ring-1 focus:ring-emerald-500">
             <button type="button" class="btn-toggle-row-pwd absolute right-2 text-slate-400 hover:text-emerald-600 text-xs">
@@ -3199,7 +3368,15 @@ class AppController {
             </button>
           </div>
         </td>
-        <td class="py-3 text-center">
+        <td class="py-2.5 pr-2 align-top">
+          <div class="grid grid-cols-2 gap-x-3 gap-y-1.5">
+            ${renderPermSelect('production', 'Sản xuất')}
+            ${renderPermSelect('rain', 'Lượng mưa')}
+            ${renderPermSelect('other', 'Thu hoạch mì')}
+            ${renderPermSelect('transport', 'Cơ xưởng VT')}
+          </div>
+        </td>
+        <td class="py-3 text-center align-top">
           <div class="inline-flex items-center gap-1.5">
             <button type="button" data-idx="${idx}" class="btn-save-single-acc bg-slate-100 hover:bg-emerald-50 text-emerald-700 hover:text-emerald-800 font-bold text-xs px-3 py-1.5 rounded-lg border border-slate-200 transition">
               Lưu
@@ -3210,6 +3387,17 @@ class AppController {
           </div>
         </td>
       `;
+
+      // Đổi màu select quyền khi thay đổi
+      tr.querySelectorAll('.acc-perm-select').forEach(sel => {
+        sel.addEventListener('change', () => {
+          const v = sel.value;
+          sel.className = `acc-perm-select border rounded-md px-1.5 py-0.5 text-[11px] font-bold outline-none cursor-pointer ${
+            v === 'edit' ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+              : (v === 'none' ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-slate-50 border-slate-200 text-slate-700')
+          }`;
+        });
+      });
 
       // Nút ẩn hiện mật khẩu dòng
       const pwdInput = tr.querySelector('.acc-pin-input');
@@ -3224,11 +3412,16 @@ class AppController {
       tr.querySelector('.btn-save-single-acc').addEventListener('click', () => {
         const leaderVal = tr.querySelector('.acc-leader-input').value.trim();
         const pinVal = tr.querySelector('.acc-pin-input').value.trim();
+        const newPerms = {};
+        tr.querySelectorAll('.acc-perm-select').forEach(sel => {
+          newPerms[sel.getAttribute('data-perm-mod')] = sel.value;
+        });
         this.teamAccounts[idx].leader = leaderVal;
         this.teamAccounts[idx].pin = pinVal || '123456';
+        this.teamAccounts[idx].permissions = newPerms;
         this.saveTeamAccounts();
-        this.addAuditLog('ADMIN', 'Admin', `Cập nhật thông tin tài khoản ${acc.team}`);
-        this.showToast(`Đã lưu thông tin tài khoản ${acc.team}`, 'success');
+        this.addAuditLog('ADMIN', 'Admin', `Cập nhật tài khoản & phân quyền ${acc.team}`);
+        this.showToast(`Đã lưu thông tin & phân quyền tài khoản ${acc.team}`, 'success');
       });
 
       // Nút xóa tài khoản
@@ -3257,6 +3450,13 @@ class AppController {
     this.teamAccounts.forEach((acc, idx) => {
       if (leaderInputs[idx]) acc.leader = leaderInputs[idx].value.trim();
       if (pinInputs[idx]) acc.pin = pinInputs[idx].value.trim() || '123456';
+      const perms = {};
+      this.adminAccountsTbody.querySelectorAll(`.acc-perm-select[data-idx="${idx}"]`).forEach(sel => {
+        perms[sel.getAttribute('data-perm-mod')] = sel.value;
+      });
+      if (Object.keys(perms).length > 0) {
+        acc.permissions = perms;
+      }
     });
 
     this.saveTeamAccounts();

@@ -413,7 +413,8 @@
       if (userTeam === 'Đội 01') return 'd1';
       if (userTeam === 'Đội 02') return 'd2';
       if (userTeam === 'Đội 03') return 'd3';
-      return 'ALL'; // ADMIN
+      if (userTeam === 'ADMIN') return 'ALL';
+      return 'NONE';
     }
 
     mount(containerId, options = {}) {
@@ -421,7 +422,8 @@
       if (!container) return;
       const mode = options.mode || 'client'; // 'client' | 'admin'
       const teamName = options.team || 'ADMIN';
-      this.mountedContainers.set(containerId, { mode, teamName });
+      const readOnly = !!options.readOnly;
+      this.mountedContainers.set(containerId, { mode, teamName, readOnly });
       this.renderWorkspace(containerId);
     }
 
@@ -436,9 +438,10 @@
     renderWorkspace(containerId) {
       const container = document.getElementById(containerId);
       if (!container) return;
-      const ctx = this.mountedContainers.get(containerId) || { mode: 'client', teamName: 'ADMIN' };
-      const isAdmin = ctx.mode === 'admin' || ctx.teamName === 'ADMIN';
-      const userTeamKey = isAdmin ? 'ALL' : this.getTeamKeyFromUser(ctx.teamName);
+      const ctx = this.mountedContainers.get(containerId) || { mode: 'client', teamName: 'ADMIN', readOnly: false };
+      const readOnly = !!ctx.readOnly;
+      const isAdmin = !readOnly && (ctx.mode === 'admin' || ctx.teamName === 'ADMIN');
+      const userTeamKey = readOnly ? 'NONE' : (isAdmin ? 'ALL' : this.getTeamKeyFromUser(ctx.teamName));
       const years = this.getSortedYears();
       const yearStats = this.calcYearStats(this.selectedYear);
       const monthStats = yearStats.months[this.selectedMonth - 1];
@@ -532,6 +535,12 @@
           </div>
 
           <!-- Phiếu nhập nhanh theo ngày -->
+          ${readOnly ? `
+            <div class="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-3 flex items-center gap-2 text-xs font-bold">
+              <i class="fa-solid fa-eye text-amber-600 text-sm"></i>
+              <span>Chế độ Chỉ Xem — Tài khoản của bạn chỉ được xem và xuất Báo Cáo Lượng Mưa.</span>
+            </div>
+          ` : `
           <div class="bg-white rounded-xl shadow-sm border border-sky-200 overflow-hidden">
             <div class="bg-sky-900 text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
               <div class="font-bold text-xs sm:text-sm flex items-center gap-2">
@@ -599,6 +608,7 @@
               </div>
             </div>
           </div>
+          `}
 
           <!-- Điều hướng 3 dạng bảng theo file mẫu -->
           <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
