@@ -114,6 +114,7 @@ class AppController {
     this.currentAdminTab = 'dashboard';
 
     this.initElements();
+    this.syncAccountDropdowns();
     this.renderQuickTasks();
     this.bindEvents();
     this.initDailyResetListeners();
@@ -183,7 +184,23 @@ class AppController {
   initElements() {
     // Screens
     this.screenLogin = document.getElementById('screen-login');
+    this.screenHome = document.getElementById('screen-home');
     this.screenApp = document.getElementById('screen-app');
+
+    // Home Hub elements
+    this.btnHomeLogout = document.getElementById('btn-home-logout');
+    this.btnHomeRefresh = document.getElementById('btn-home-refresh');
+    this.homeRefreshIcon = document.getElementById('home-refresh-icon');
+    this.homeGreetingIconBox = document.getElementById('home-greeting-icon-box');
+    this.homeGreetingIcon = document.getElementById('home-greeting-icon');
+    this.homeGreetingTitle = document.getElementById('home-greeting-title');
+    this.homeGreetingSubtitle = document.getElementById('home-greeting-subtitle');
+    this.homeUserBadge = document.getElementById('home-user-badge');
+    this.homeTodayDate = document.getElementById('home-today-date');
+    this.homeSyncDot = document.getElementById('home-sync-dot');
+    this.homeSyncStatus = document.getElementById('home-sync-status');
+    this.btnClientGoHome = document.getElementById('btn-client-go-home');
+    this.btnAdminGoHome = document.getElementById('btn-admin-go-home');
 
     // Banner cảnh báo xem lại lịch sử
     this.bannerViewingHistory = document.getElementById('banner-viewing-history');
@@ -385,6 +402,58 @@ class AppController {
           clientTreeMenu.classList.add('hidden');
         }
       }
+    });
+
+    // Gắn sự kiện các chức năng Trang chủ (Home Hub)
+    document.querySelectorAll('.home-module-card').forEach(card => {
+      card.addEventListener('click', () => {
+        const mod = card.getAttribute('data-home-module');
+        this.openHomeModule(mod);
+      });
+    });
+
+    if (this.btnHomeLogout) {
+      this.btnHomeLogout.addEventListener('click', () => {
+        this.handleLogout();
+      });
+    }
+
+    if (this.btnHomeRefresh) {
+      this.btnHomeRefresh.addEventListener('click', async () => {
+        if (this.homeRefreshIcon) this.homeRefreshIcon.classList.add('fa-spin');
+        try {
+          if (window.syncManager && window.syncManager.isOnline) {
+            await window.syncManager.fetchReportsFromFirestore(null);
+          }
+          this.updateHomeScreenInfo();
+          this.showToast('Đã cập nhật trạng thái và dữ liệu mới nhất', 'success');
+        } catch (e) {
+          this.updateHomeScreenInfo();
+          this.showToast('Đang chạy dữ liệu lưu trữ trên máy', 'info');
+        } finally {
+          setTimeout(() => {
+            if (this.homeRefreshIcon) this.homeRefreshIcon.classList.remove('fa-spin');
+          }, 450);
+        }
+      });
+    }
+
+    if (this.btnClientGoHome) {
+      this.btnClientGoHome.addEventListener('click', () => {
+        this.showHomeScreen();
+      });
+    }
+
+    if (this.btnAdminGoHome) {
+      this.btnAdminGoHome.addEventListener('click', () => {
+        this.showHomeScreen();
+      });
+    }
+
+    document.querySelectorAll('[data-go-home="1"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.showHomeScreen();
+      });
     });
 
     // Gắn sự kiện các chức năng Admin
@@ -733,7 +802,7 @@ class AppController {
 
       this.addAuditLog('ADMIN', this.currentUser.fullName, 'Đăng nhập vào Trang Quản Trị Admin');
       this.showToast('Chào mừng Quản trị viên vào hệ thống!', 'success');
-      this.showAdminScreen();
+      this.showHomeScreen();
       return;
     }
 
@@ -757,11 +826,15 @@ class AppController {
 
     this.addAuditLog(team, fullName, 'Đăng nhập vào hệ thống');
     this.showToast(`Chào mừng ${fullName} - ${team}`, 'success');
-    this.showAppScreen();
+    this.showHomeScreen();
   }
 
   handleLogout() {
     if (confirm('Bạn có chắc chắn muốn đăng xuất không?')) {
+      if (this.currentUser) {
+        const logTeam = this.currentUser.role === 'admin' ? 'ADMIN' : (this.currentUser.team || 'Hệ thống');
+        this.addAuditLog(logTeam, this.currentUser.fullName || logTeam, 'Đăng xuất khỏi hệ thống');
+      }
       if (this._reportsUnsubscribe) {
         try { this._reportsUnsubscribe(); } catch (e) {}
         this._reportsUnsubscribe = null;
@@ -808,15 +881,20 @@ class AppController {
       return;
     }
 
-    // 5. Nếu đang ở màn hình Quản Trị Admin: Quay lại Màn hình Đăng Nhập
+    // 5. Nếu đang ở màn hình Quản Trị Admin: Quay lại Trang chủ
     if (this.screenAdmin && !this.screenAdmin.classList.contains('hidden')) {
-      this.showLoginScreen();
-      this.showToast('Đã quay về màn hình đăng nhập', 'info');
+      this.showHomeScreen();
       return;
     }
 
-    // 6. Nếu đang ở màn hình Nhập báo cáo (screenApp) của Đội: Thoát về màn hình Đăng Nhập
+    // 6. Nếu đang ở màn hình Nhập báo cáo (screenApp) của Đội: Quay lại Trang chủ
     if (this.screenApp && !this.screenApp.classList.contains('hidden')) {
+      this.showHomeScreen();
+      return;
+    }
+
+    // 7. Nếu đang ở màn hình Trang chủ (screenHome): Quay lại Màn hình Đăng Nhập
+    if (this.screenHome && !this.screenHome.classList.contains('hidden')) {
       this.showLoginScreen();
       this.showToast('Đã quay về màn hình đăng nhập', 'info');
       return;
@@ -842,6 +920,7 @@ class AppController {
                             (this.modalSettings && !this.modalSettings.classList.contains('hidden')) ||
                             (this.modalImagePreview && !this.modalImagePreview.classList.contains('hidden'));
       const isInSubScreen = this.isViewingHistory ||
+                           (this.screenHome && !this.screenHome.classList.contains('hidden')) ||
                            (this.screenAdmin && !this.screenAdmin.classList.contains('hidden')) ||
                            (this.screenApp && !this.screenApp.classList.contains('hidden'));
 
@@ -885,6 +964,7 @@ class AppController {
 
   showLoginScreen() {
     this.screenLogin.classList.remove('hidden');
+    if (this.screenHome) this.screenHome.classList.add('hidden');
     this.screenApp.classList.add('hidden');
     if (this.screenAdmin) this.screenAdmin.classList.add('hidden');
     this.isViewingHistory = false;
@@ -896,8 +976,121 @@ class AppController {
     } catch (e) {}
   }
 
-  showAppScreen() {
+  showHomeScreen() {
     this.screenLogin.classList.add('hidden');
+    if (this.screenHome) this.screenHome.classList.remove('hidden');
+    this.screenApp.classList.add('hidden');
+    if (this.screenAdmin) this.screenAdmin.classList.add('hidden');
+
+    this.isViewingHistory = false;
+    if (this.bannerViewingHistory) this.bannerViewingHistory.classList.add('hidden');
+
+    // Nếu là Admin vừa xem thử biểu mẫu Đội, khôi phục lại ngữ cảnh Admin khi về Trang chủ
+    if (this.currentUser && this.currentUser.role === 'admin' && this.currentUser.team !== 'ADMIN') {
+      this.currentUser.team = 'ADMIN';
+      this.currentUser.fullName = this.currentUser.originalFullName || 'Admin';
+    }
+
+    this.updateHomeScreenInfo();
+    this.startRealtimeReportsListener();
+
+    try {
+      history.pushState({ screen: 'home' }, '');
+    } catch (e) {}
+  }
+
+  updateHomeScreenInfo() {
+    const now = new Date();
+    const hour = now.getHours();
+    const userName = (this.currentUser && this.currentUser.fullName) ? this.currentUser.fullName : 'bạn';
+
+    let greetingTitle = 'Chào buổi tối';
+    let greetingSub = `Chúc ${userName} buổi tối thư giãn và ấm áp!`;
+    let iconClass = 'fa-solid fa-moon text-2xl';
+    let boxGradient = 'bg-gradient-to-br from-emerald-500 to-blue-600';
+
+    if (hour >= 5 && hour < 11) {
+      greetingTitle = 'Chào buổi sáng';
+      greetingSub = `Chúc ${userName} buổi sáng làm việc hiệu quả!`;
+      iconClass = 'fa-solid fa-sun text-2xl';
+      boxGradient = 'bg-gradient-to-br from-amber-400 to-emerald-500';
+    } else if (hour >= 11 && hour < 14) {
+      greetingTitle = 'Chào buổi trưa';
+      greetingSub = `Chúc ${userName} buổi trưa thuận lợi và nhiều sức khỏe!`;
+      iconClass = 'fa-solid fa-sun text-2xl';
+      boxGradient = 'bg-gradient-to-br from-yellow-400 to-emerald-600';
+    } else if (hour >= 14 && hour < 18) {
+      greetingTitle = 'Chào buổi chiều';
+      greetingSub = `Chúc ${userName} buổi chiều hoàn thành tốt công việc!`;
+      iconClass = 'fa-solid fa-cloud-sun text-2xl';
+      boxGradient = 'bg-gradient-to-br from-emerald-500 to-teal-600';
+    }
+
+    if (this.homeGreetingTitle) this.homeGreetingTitle.textContent = greetingTitle;
+    if (this.homeGreetingSubtitle) this.homeGreetingSubtitle.textContent = greetingSub;
+    if (this.homeGreetingIcon) this.homeGreetingIcon.className = iconClass;
+    if (this.homeGreetingIconBox) {
+      this.homeGreetingIconBox.className = `w-16 h-16 rounded-2xl ${boxGradient} text-white flex items-center justify-center shadow-lg shadow-emerald-600/20 shrink-0`;
+    }
+
+    if (this.homeUserBadge && this.currentUser) {
+      const badgeLabel = this.currentUser.role === 'admin'
+        ? 'Quản Trị Viên'
+        : this.formatTeamDisplayName(this.currentUser.team);
+      this.homeUserBadge.textContent = badgeLabel;
+    }
+
+    // Cập nhật Thẻ thông tin thứ 2: Ngày làm việc & Trạng thái đồng bộ
+    const weekdays = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+    const dd = String(now.getDate()).padStart(2, '0');
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const yyyy = now.getFullYear();
+    if (this.homeTodayDate) {
+      this.homeTodayDate.textContent = `${weekdays[now.getDay()]}, ${dd}/${mm}/${yyyy}`;
+    }
+
+    const isOnline = window.syncManager ? window.syncManager.isOnline : navigator.onLine;
+    if (this.homeSyncDot && this.homeSyncStatus) {
+      if (isOnline) {
+        this.homeSyncDot.className = 'w-2 h-2 rounded-full bg-emerald-500 inline-block shrink-0';
+        this.homeSyncStatus.textContent = 'Trực tuyến • Đã kết nối Sever';
+      } else {
+        this.homeSyncDot.className = 'w-2 h-2 rounded-full bg-amber-500 inline-block shrink-0';
+        this.homeSyncStatus.textContent = 'Chế độ Offline • Lưu an toàn trên máy';
+      }
+    }
+  }
+
+  openHomeModule(moduleKey) {
+    if (!this.currentUser) {
+      this.showLoginScreen();
+      return;
+    }
+    const moduleLabels = {
+      production: 'Báo Cáo Sản Xuất',
+      rain: 'Báo Cáo Lượng Mưa',
+      other: 'Thu Hoạch Mì 2026',
+      transport: 'Cơ Xưởng Vận Tải'
+    };
+    const logTeam = this.currentUser.role === 'admin' ? 'ADMIN' : (this.currentUser.team || 'Hệ thống');
+    this.addAuditLog(logTeam, this.currentUser.fullName || logTeam, `Mở mục: ${moduleLabels[moduleKey] || moduleKey}`);
+
+    if (this.currentUser.role === 'admin') {
+      const adminTabMap = {
+        production: 'dashboard',
+        rain: 'rain',
+        other: 'other',
+        transport: 'transport'
+      };
+      this.showAdminScreen(adminTabMap[moduleKey] || 'dashboard');
+    } else {
+      this.showAppScreen(moduleKey || 'production');
+    }
+  }
+
+  showAppScreen(initialTask = 'production') {
+    this.screenLogin.classList.add('hidden');
+    if (this.screenHome) this.screenHome.classList.add('hidden');
     this.screenApp.classList.remove('hidden');
     if (this.screenAdmin) this.screenAdmin.classList.add('hidden');
 
@@ -927,7 +1120,7 @@ class AppController {
     this.renderQuickTasks();
     this.loadReportForCurrentDate();
     this.startRealtimeReportsListener();
-    this.switchClientTask('production');
+    this.switchClientTask(initialTask || 'production');
   }
 
   switchClientTask(taskName) {
@@ -935,13 +1128,15 @@ class AppController {
     const prodSection = document.getElementById('client-task-production');
     const rainSection = document.getElementById('client-task-rain');
     const otherSection = document.getElementById('client-task-other');
+    const transportSection = document.getElementById('client-task-transport');
     const mobileBar = document.getElementById('mobile-production-bar');
     const activeLabel = document.getElementById('client-active-task-label');
 
     const labelMap = {
       production: 'Báo Cáo Sản Xuất',
       rain: 'Báo Cáo Lượng Mưa',
-      other: 'Thu Hoạch Mì 2026'
+      other: 'Thu Hoạch Mì 2026',
+      transport: 'Cơ Xưởng Vận Tải'
     };
     if (activeLabel) activeLabel.textContent = labelMap[taskName] || 'Báo Cáo Sản Xuất';
 
@@ -954,9 +1149,12 @@ class AppController {
       }
     });
 
+    if (prodSection) prodSection.classList.add('hidden');
+    if (rainSection) rainSection.classList.add('hidden');
+    if (otherSection) otherSection.classList.add('hidden');
+    if (transportSection) transportSection.classList.add('hidden');
+
     if (taskName === 'rain') {
-      if (prodSection) prodSection.classList.add('hidden');
-      if (otherSection) otherSection.classList.add('hidden');
       if (rainSection) rainSection.classList.remove('hidden');
       if (mobileBar) mobileBar.classList.add('hidden');
       if (window.RainReportManager) {
@@ -965,8 +1163,6 @@ class AppController {
         window.RainReportManager.mount('client-rain-root', { mode, team: teamName });
       }
     } else if (taskName === 'other') {
-      if (prodSection) prodSection.classList.add('hidden');
-      if (rainSection) rainSection.classList.add('hidden');
       if (otherSection) otherSection.classList.remove('hidden');
       if (mobileBar) mobileBar.classList.add('hidden');
       if (window.CassavaReportManager) {
@@ -974,10 +1170,16 @@ class AppController {
         const mode = (this.currentUser && this.currentUser.role === 'admin') ? 'admin' : 'client';
         window.CassavaReportManager.mount('client-cassava-root', { mode, team: teamName });
       }
+    } else if (taskName === 'transport') {
+      if (transportSection) transportSection.classList.remove('hidden');
+      if (mobileBar) mobileBar.classList.add('hidden');
+      if (window.TransportReportManager) {
+        const teamName = this.currentUser ? this.currentUser.team : 'Đội 02';
+        const mode = (this.currentUser && this.currentUser.role === 'admin') ? 'admin' : 'client';
+        window.TransportReportManager.mount('client-transport-root', { mode, team: teamName });
+      }
     } else {
       if (prodSection) prodSection.classList.remove('hidden');
-      if (rainSection) rainSection.classList.add('hidden');
-      if (otherSection) otherSection.classList.add('hidden');
       if (mobileBar) mobileBar.classList.remove('hidden');
     }
   }
@@ -1996,6 +2198,7 @@ class AppController {
             if (this.networkText) this.networkText.textContent = 'Mất mạng (Offline) - Đang lưu trữ trên thiết bị';
           }
         }
+        this.updateHomeScreenInfo();
       }
 
       if (type === 'queue_change') {
@@ -2139,6 +2342,7 @@ class AppController {
                 console.log('⚡ Đồng bộ realtime Tài khoản các đội từ Firebase Cloud:', data.accounts);
                 this.teamAccounts = data.accounts;
                 localStorage.setItem('dnkc_team_accounts', JSON.stringify(data.accounts));
+                this.syncAccountDropdowns();
                 if (this.currentAdminTab === 'accounts') {
                   this.renderAdminAccounts();
                 }
@@ -2149,6 +2353,36 @@ class AppController {
           });
       } catch (e) {
         console.warn('Lỗi thiết lập listener team_accounts:', e);
+      }
+
+      // 3. Lắng nghe Realtime Lịch Sử & Audit Log của TẤT CẢ các tài khoản từ Server
+      try {
+        const handleAuditSnapshot = (snapshot) => {
+          const serverLogs = [];
+          snapshot.forEach(doc => {
+            const d = doc.data();
+            if (!d) return;
+            serverLogs.push({
+              id: d.id || doc.id,
+              _docId: doc.id,
+              timestamp: d.timestamp || new Date().toISOString(),
+              team: d.team || 'Hệ thống',
+              user: d.user || 'Chưa rõ',
+              action: d.action || ''
+            });
+          });
+          this.mergeAuditLogs(serverLogs);
+        };
+
+        window.syncManager.db.collection('audit_logs')
+          .orderBy('timestamp', 'desc')
+          .limit(500)
+          .onSnapshot(handleAuditSnapshot, () => {
+            // Fallback nếu chưa có index orderBy
+            window.syncManager.db.collection('audit_logs').limit(500).onSnapshot(handleAuditSnapshot, () => {});
+          });
+      } catch (e) {
+        console.warn('Lỗi thiết lập listener audit_logs:', e);
       }
 
       return true;
@@ -2212,11 +2446,159 @@ class AppController {
 
   saveTeamAccounts() {
     localStorage.setItem('dnkc_team_accounts', JSON.stringify(this.teamAccounts));
+    this.syncAccountDropdowns();
     if (window.syncManager && window.syncManager.isOnline && window.syncManager.db) {
       window.syncManager.db.collection('app_config').doc('team_accounts').set({
         accounts: this.teamAccounts,
         updatedAt: new Date().toISOString()
       }, { merge: true }).catch(() => {});
+    }
+  }
+
+  syncAccountDropdowns() {
+    const accounts = Array.isArray(this.teamAccounts) ? this.teamAccounts : [];
+
+    // 1. Dropdown đăng nhập (#login-team)
+    if (this.loginTeam) {
+      const prevVal = this.loginTeam.value;
+      this.loginTeam.innerHTML = '';
+      accounts.forEach(acc => {
+        const opt = document.createElement('option');
+        opt.value = acc.team;
+        opt.textContent = this.formatTeamDisplayName(acc.team);
+        this.loginTeam.appendChild(opt);
+      });
+      const adminOpt = document.createElement('option');
+      adminOpt.value = 'ADMIN';
+      adminOpt.className = 'font-bold text-emerald-700';
+      adminOpt.textContent = 'Admin';
+      this.loginTeam.appendChild(adminOpt);
+
+      if (prevVal && Array.from(this.loginTeam.options).some(o => o.value === prevVal)) {
+        this.loginTeam.value = prevVal;
+      } else if (accounts.length > 0) {
+        this.loginTeam.value = accounts[0].team;
+      }
+    }
+
+    // 2. Dropdown Admin xem biểu mẫu đội (#admin-switch-team-select)
+    const switchSelect = document.getElementById('admin-switch-team-select');
+    if (switchSelect) {
+      const prevVal = switchSelect.value;
+      switchSelect.innerHTML = '';
+      accounts.forEach(acc => {
+        const opt = document.createElement('option');
+        opt.value = acc.team;
+        opt.className = 'bg-slate-800 text-white';
+        opt.textContent = this.formatTeamDisplayName(acc.team);
+        switchSelect.appendChild(opt);
+      });
+      if (prevVal && Array.from(switchSelect.options).some(o => o.value === prevVal)) {
+        switchSelect.value = prevVal;
+      }
+    }
+
+    // 3. Dropdown Xuất Excel nâng cao (#admin-excel-team)
+    const excelSelect = document.getElementById('admin-excel-team');
+    if (excelSelect) {
+      const prevVal = excelSelect.value;
+      excelSelect.innerHTML = '<option value="ALL">Tất cả các đội</option>';
+      accounts.forEach(acc => {
+        const opt = document.createElement('option');
+        opt.value = acc.team;
+        opt.textContent = this.formatTeamDisplayName(acc.team);
+        excelSelect.appendChild(opt);
+      });
+      if (prevVal && Array.from(excelSelect.options).some(o => o.value === prevVal)) {
+        excelSelect.value = prevVal;
+      }
+    }
+
+    // 4. Dropdown lọc Audit Log (#admin-filter-log-team)
+    this.syncAuditLogFilterOptions();
+  }
+
+  syncAuditLogFilterOptions() {
+    if (!this.adminFilterLogTeam) return;
+    const prevVal = this.adminFilterLogTeam.value || 'ALL';
+    const teamSet = new Set();
+    (this.teamAccounts || []).forEach(a => {
+      if (a && a.team) teamSet.add(a.team);
+    });
+    (this.auditLogs || []).forEach(l => {
+      if (l && l.team && l.team !== 'ADMIN') teamSet.add(l.team);
+    });
+
+    this.adminFilterLogTeam.innerHTML = '<option value="ALL">Tất cả tài khoản</option>';
+    Array.from(teamSet).forEach(t => {
+      const opt = document.createElement('option');
+      opt.value = t;
+      opt.textContent = this.formatTeamDisplayName(t);
+      this.adminFilterLogTeam.appendChild(opt);
+    });
+    const adminOpt = document.createElement('option');
+    adminOpt.value = 'ADMIN';
+    adminOpt.textContent = 'Admin';
+    this.adminFilterLogTeam.appendChild(adminOpt);
+
+    if (Array.from(this.adminFilterLogTeam.options).some(o => o.value === prevVal)) {
+      this.adminFilterLogTeam.value = prevVal;
+    } else {
+      this.adminFilterLogTeam.value = 'ALL';
+    }
+  }
+
+  mergeAuditLogs(serverLogs) {
+    const map = new Map();
+    (this.auditLogs || []).forEach(item => {
+      if (item && item.id) map.set(item.id, item);
+    });
+    (serverLogs || []).forEach(item => {
+      if (item && item.id) map.set(item.id, item);
+    });
+    this.auditLogs = Array.from(map.values())
+      .sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')))
+      .slice(0, 500);
+    try {
+      localStorage.setItem('dnkc_audit_logs', JSON.stringify(this.auditLogs));
+    } catch (e) {}
+    this.syncAuditLogFilterOptions();
+    if (this.currentAdminTab === 'logs') {
+      this.renderAdminLogs();
+    }
+  }
+
+  async fetchAuditLogsFromCloud(showNotice = false) {
+    if (!window.syncManager || !window.syncManager.db) {
+      if (showNotice) this.showToast('Đang hiển thị lịch sử lưu trên máy', 'info');
+      return;
+    }
+    try {
+      let snapshot;
+      try {
+        snapshot = await window.syncManager.db.collection('audit_logs').orderBy('timestamp', 'desc').limit(500).get();
+      } catch (err) {
+        snapshot = await window.syncManager.db.collection('audit_logs').limit(500).get();
+      }
+      const serverLogs = [];
+      snapshot.forEach(doc => {
+        const d = doc.data();
+        if (!d) return;
+        serverLogs.push({
+          id: d.id || doc.id,
+          _docId: doc.id,
+          timestamp: d.timestamp || new Date().toISOString(),
+          team: d.team || 'Hệ thống',
+          user: d.user || 'Chưa rõ',
+          action: d.action || ''
+        });
+      });
+      this.mergeAuditLogs(serverLogs);
+      if (showNotice) {
+        this.showToast(`Đã đồng bộ ${this.auditLogs.length} bản ghi lịch sử từ Server!`, 'success');
+      }
+    } catch (e) {
+      if (showNotice) this.showToast('Không thể tải log từ Server, đang dùng dữ liệu máy', 'warning');
     }
   }
 
@@ -2307,8 +2689,9 @@ class AppController {
     });
   }
 
-  showAdminScreen() {
+  showAdminScreen(initialTab = 'dashboard') {
     this.screenLogin.classList.add('hidden');
+    if (this.screenHome) this.screenHome.classList.add('hidden');
     this.screenApp.classList.add('hidden');
     if (this.screenAdmin) this.screenAdmin.classList.remove('hidden');
 
@@ -2319,8 +2702,10 @@ class AppController {
     if (this.adminDashDateInput) {
       this.adminDashDateInput.value = this.currentDate;
     }
-    this.switchAdminTab('dashboard');
-    this.renderAdminDashboard(this.currentDate);
+    this.switchAdminTab(initialTab || 'dashboard');
+    if ((initialTab || 'dashboard') === 'dashboard') {
+      this.renderAdminDashboard(this.currentDate);
+    }
     this.startRealtimeReportsListener();
   }
 
@@ -2376,8 +2761,9 @@ class AppController {
         const selectedTeam = selectEl ? selectEl.value : 'Đội 02';
         const acc = this.teamAccounts.find(a => a.team === selectedTeam);
         const leaderName = acc ? `${acc.leader} (Admin xem)` : `Quản trị viên (${selectedTeam})`;
-        this.currentUser = { team: selectedTeam, fullName: leaderName, role: 'admin' };
-        this.showAppScreen();
+        const origName = (this.currentUser && this.currentUser.originalFullName) || (this.currentUser && this.currentUser.fullName) || 'Admin';
+        this.currentUser = { team: selectedTeam, fullName: leaderName, role: 'admin', originalFullName: origName };
+        this.showAppScreen('production');
         this.showToast(`Đang xem biểu mẫu ${selectedTeam}`, 'info');
       });
     }
@@ -2408,6 +2794,47 @@ class AppController {
     }
 
     // Tab 2: Accounts Events
+    const formAddAccount = document.getElementById('form-add-team-account');
+    if (formAddAccount) {
+      formAddAccount.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const teamInput = document.getElementById('input-new-acc-team');
+        const leaderInput = document.getElementById('input-new-acc-leader');
+        const pinInput = document.getElementById('input-new-acc-pin');
+
+        const teamName = teamInput ? teamInput.value.trim() : '';
+        const leaderName = leaderInput ? leaderInput.value.trim() : '';
+        const pinVal = pinInput ? pinInput.value.trim() : '123456';
+
+        if (!teamName || !leaderName) {
+          this.showToast('Vui lòng nhập đầy đủ tên tài khoản và tên người dùng', 'warning');
+          return;
+        }
+        if (teamName.toUpperCase() === 'ADMIN') {
+          this.showToast('Không thể tạo tài khoản trùng tên ADMIN', 'error');
+          return;
+        }
+        const exists = this.teamAccounts.some(a => String(a.team || '').trim().toLowerCase() === teamName.toLowerCase());
+        if (exists) {
+          this.showToast(`Tài khoản "${teamName}" đã tồn tại!`, 'warning');
+          return;
+        }
+
+        this.teamAccounts.push({
+          team: teamName,
+          leader: leaderName,
+          pin: pinVal || '123456'
+        });
+        this.saveTeamAccounts();
+        this.renderAdminAccounts();
+        this.addAuditLog('ADMIN', 'Admin', `Tạo tài khoản mới: ${teamName} (${leaderName})`);
+        this.showToast(`Đã tạo tài khoản "${teamName}" thành công!`, 'success');
+        if (teamInput) teamInput.value = '';
+        if (leaderInput) leaderInput.value = '';
+        if (pinInput) pinInput.value = '123456';
+      });
+    }
+
     if (this.btnSaveAllAccounts) {
       this.btnSaveAllAccounts.addEventListener('click', () => {
         this.saveAllAccountsFromInputs();
@@ -2462,12 +2889,36 @@ class AppController {
         this.renderAdminLogs();
       });
     }
+    const adminSearchLog = document.getElementById('admin-search-log');
+    if (adminSearchLog) {
+      adminSearchLog.addEventListener('input', () => {
+        this.renderAdminLogs();
+      });
+    }
+    const btnRefreshLogs = document.getElementById('btn-refresh-admin-logs');
+    if (btnRefreshLogs) {
+      btnRefreshLogs.addEventListener('click', () => {
+        this.fetchAuditLogsFromCloud(true);
+      });
+    }
     if (this.btnClearAdminLogs) {
-      this.btnClearAdminLogs.addEventListener('click', () => {
-        if (confirm('Bạn có chắc muốn xóa toàn bộ lịch sử Audit Log không?')) {
+      this.btnClearAdminLogs.addEventListener('click', async () => {
+        if (confirm('Bạn có chắc muốn xóa toàn bộ lịch sử Audit Log trên cả máy và Server không?')) {
+          const docIds = this.auditLogs.map(l => l._docId).filter(Boolean);
           this.auditLogs = [];
           localStorage.removeItem('dnkc_audit_logs');
           this.renderAdminLogs();
+          if (window.syncManager && window.syncManager.isOnline && window.syncManager.db) {
+            try {
+              const snap = await window.syncManager.db.collection('audit_logs').limit(500).get();
+              const deletes = [];
+              snap.forEach(doc => deletes.push(doc.ref.delete()));
+              await Promise.allSettled(deletes);
+            } catch (e) {
+              // Fallback xóa theo docIds đã biết
+              await Promise.allSettled(docIds.map(id => window.syncManager.db.collection('audit_logs').doc(id).delete()));
+            }
+          }
           this.showToast('Đã xóa toàn bộ lịch sử log', 'info');
         }
       });
@@ -2525,6 +2976,15 @@ class AppController {
 
   switchAdminTab(tabName) {
     this.currentAdminTab = tabName;
+    const prodTabsBar = document.getElementById('admin-production-tabs-bar');
+    if (prodTabsBar) {
+      const isStandaloneModule = tabName === 'rain' || tabName === 'other' || tabName === 'transport';
+      if (isStandaloneModule) {
+        prodTabsBar.classList.add('hidden');
+      } else {
+        prodTabsBar.classList.remove('hidden');
+      }
+    }
     if (this.adminTabBtns) {
       this.adminTabBtns.forEach(btn => {
         if (btn.getAttribute('data-tab') === tabName) {
@@ -2559,6 +3019,7 @@ class AppController {
       this.renderAdminAccounts();
     } else if (tabName === 'logs') {
       this.renderAdminLogs();
+      this.fetchAuditLogsFromCloud(false);
     } else if (tabName === 'quicktasks') {
       this.renderAdminQuickTasksManager();
     } else if (tabName === 'excel') {
@@ -2570,6 +3031,10 @@ class AppController {
     } else if (tabName === 'other') {
       if (window.CassavaReportManager) {
         window.CassavaReportManager.mount('admin-cassava-root', { mode: 'admin', team: 'ADMIN' });
+      }
+    } else if (tabName === 'transport') {
+      if (window.TransportReportManager) {
+        window.TransportReportManager.mount('admin-transport-root', { mode: 'admin', team: 'ADMIN' });
       }
     }
   }
@@ -2730,9 +3195,14 @@ class AppController {
           </div>
         </td>
         <td class="py-3 text-center">
-          <button type="button" data-idx="${idx}" class="btn-save-single-acc bg-slate-100 hover:bg-emerald-50 text-emerald-700 hover:text-emerald-800 font-bold text-xs px-3 py-1.5 rounded-lg border border-slate-200 transition">
-            Lưu
-          </button>
+          <div class="inline-flex items-center gap-1.5">
+            <button type="button" data-idx="${idx}" class="btn-save-single-acc bg-slate-100 hover:bg-emerald-50 text-emerald-700 hover:text-emerald-800 font-bold text-xs px-3 py-1.5 rounded-lg border border-slate-200 transition">
+              Lưu
+            </button>
+            <button type="button" data-idx="${idx}" title="Xóa tài khoản này" class="btn-delete-single-acc bg-rose-50 hover:bg-rose-100 text-rose-600 hover:text-rose-700 font-bold text-xs px-2.5 py-1.5 rounded-lg border border-rose-200 transition">
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+          </div>
         </td>
       `;
 
@@ -2756,6 +3226,20 @@ class AppController {
         this.showToast(`Đã lưu thông tin tài khoản ${acc.team}`, 'success');
       });
 
+      // Nút xóa tài khoản
+      tr.querySelector('.btn-delete-single-acc').addEventListener('click', () => {
+        if (this.teamAccounts.length <= 1) {
+          this.showToast('Cần giữ lại ít nhất 1 tài khoản trong hệ thống!', 'warning');
+          return;
+        }
+        if (!confirm(`Bạn có chắc muốn xóa tài khoản "${acc.team}" (${acc.leader || ''}) không?`)) return;
+        const removed = this.teamAccounts.splice(idx, 1)[0];
+        this.saveTeamAccounts();
+        this.renderAdminAccounts();
+        this.addAuditLog('ADMIN', 'Admin', `Xóa tài khoản: ${removed.team} (${removed.leader || ''})`);
+        this.showToast(`Đã xóa tài khoản "${removed.team}"`, 'info');
+      });
+
       this.adminAccountsTbody.appendChild(tr);
     });
   }
@@ -2775,12 +3259,30 @@ class AppController {
     this.showToast('Đã lưu thành công tất cả tài khoản các đội!', 'success');
   }
 
-  // Render Danh sách Audit Logs
+  // Render Danh sách Audit Logs (tất cả tài khoản)
   renderAdminLogs() {
     if (!this.adminLogsTbody) return;
+    this.syncAuditLogFilterOptions();
     this.adminLogsTbody.innerHTML = '';
+
     const filter = this.adminFilterLogTeam ? this.adminFilterLogTeam.value : 'ALL';
-    const logs = filter === 'ALL' ? this.auditLogs : this.auditLogs.filter(l => l.team === filter);
+    const searchEl = document.getElementById('admin-search-log');
+    const q = searchEl ? searchEl.value.trim().toLowerCase() : '';
+
+    let logs = filter === 'ALL' ? [...this.auditLogs] : this.auditLogs.filter(l => l.team === filter);
+    if (q) {
+      logs = logs.filter(l =>
+        String(l.team || '').toLowerCase().includes(q) ||
+        String(l.user || '').toLowerCase().includes(q) ||
+        String(l.action || '').toLowerCase().includes(q)
+      );
+    }
+
+    const summaryEl = document.getElementById('admin-logs-summary');
+    if (summaryEl) {
+      const loginCount = logs.filter(l => String(l.action || '').toLowerCase().includes('đăng nhập')).length;
+      summaryEl.textContent = `${logs.length} hoạt động • ${loginCount} lượt đăng nhập`;
+    }
 
     if (logs.length === 0) {
       this.adminLogsTbody.innerHTML = `
@@ -2796,13 +3298,23 @@ class AppController {
     logs.forEach(l => {
       const tr = document.createElement('tr');
       tr.className = 'hover:bg-slate-50 transition';
+      const actionLower = String(l.action || '').toLowerCase();
+      let actionClass = 'text-slate-800';
+      if (actionLower.includes('đăng nhập')) actionClass = 'text-emerald-700 font-bold';
+      else if (actionLower.includes('đăng xuất')) actionClass = 'text-amber-700 font-semibold';
+      else if (actionLower.includes('xóa')) actionClass = 'text-rose-700 font-semibold';
+
+      const teamBadgeClass = l.team === 'ADMIN'
+        ? 'bg-emerald-100 text-emerald-800'
+        : 'bg-slate-200 text-slate-800';
+
       tr.innerHTML = `
         <td class="py-2.5 font-medium text-slate-500 whitespace-nowrap">${this.formatDateTimeVN(l.timestamp)}</td>
         <td class="py-2.5">
-          <span class="bg-slate-200 text-slate-800 text-[11px] font-bold px-2 py-0.5 rounded">${l.team}</span>
+          <span class="${teamBadgeClass} text-[11px] font-bold px-2 py-0.5 rounded">${this.formatTeamDisplayName(l.team)}</span>
         </td>
         <td class="py-2.5 font-semibold text-slate-700">${l.user}</td>
-        <td class="py-2.5 font-medium text-slate-800">${l.action}</td>
+        <td class="py-2.5 font-medium ${actionClass}">${l.action}</td>
       `;
       this.adminLogsTbody.appendChild(tr);
     });

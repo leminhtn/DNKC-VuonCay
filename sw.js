@@ -1,5 +1,5 @@
 // Service Worker for DNKC Daily Production Report PWA
-const CACHE_NAME = 'dnkc-vuon-cay-v72';
+const CACHE_NAME = 'dnkc-vuon-cay-v80';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const ASSETS_TO_CACHE = [
   './firebase-config.js',
   './rain-report.js',
   './cassava-report.js',
+  './transport-report.js',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',

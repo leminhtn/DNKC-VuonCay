@@ -1,0 +1,741 @@
+// transport-report.js - Module Cơ Xưởng Vận Tải: Bảng Theo Dõi Và Sửa Chữa Xe Cày
+(function () {
+  const STORAGE_KEY = 'dnkc_transport_tractor_v1';
+  const FIRESTORE_COLLECTION = 'transport_tractor_repairs';
+  const FIRESTORE_DOC = 'v1_main';
+  const TEAM_OPTIONS = ['Đội 01', 'Đội 02', 'Đội 03'];
+
+  function normalizeTeamName(team) {
+    if (!team) return '';
+    const s = String(team).trim();
+    if (/^(đội|doi)\s*(sản\s*xuất|san\s*xuat)?\s*0?1$/i.test(s)) return 'Đội 01';
+    if (/^(đội|doi)\s*(sản\s*xuất|san\s*xuat)?\s*0?2$/i.test(s)) return 'Đội 02';
+    if (/^(đội|doi)\s*(sản\s*xuất|san\s*xuat)?\s*0?3$/i.test(s)) return 'Đội 03';
+    if (/^admin$/i.test(s)) return 'Đội 01';
+    return s;
+  }
+
+  class TransportReportController {
+    constructor() {
+      this.rows = this.loadRows();
+      this.filterTeam = 'ALL';
+      this.searchQuery = '';
+      this.mountedContainers = new Map();
+      this.cloudLoaded = false;
+
+      if (window.syncManager && typeof window.syncManager.subscribe === 'function') {
+        window.syncManager.subscribe((type) => {
+          if (type === 'firebase_initialized') {
+            this.loadFromCloudIfNeeded();
+          }
+        });
+      }
+    }
+
+    loadRows() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch (e) {}
+      return [];
+    }
+
+    saveRowsLocal() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.rows));
+      } catch (e) {}
+    }
+
+    async syncToCloud() {
+      this.saveRowsLocal();
+      if (window.syncManager && window.syncManager.isOnline && window.syncManager.isInitialized && window.syncManager.db) {
+        try {
+          await window.syncManager.withTimeout(
+            window.syncManager.db.collection(FIRESTORE_COLLECTION).doc(FIRESTORE_DOC).set({
+              rows: this.rows,
+              updatedAt: new Date().toISOString()
+            }),
+            5000
+          );
+          return true;
+        } catch (e) {
+          console.warn('Chưa đồng bộ được Cơ Xưởng Vận Tải lên Server, đã lưu cục bộ:', e);
+        }
+      }
+      return false;
+    }
+
+    async loadFromCloudIfNeeded() {
+      if (this.cloudLoaded) return;
+      if (window.syncManager && window.syncManager.isOnline && window.syncManager.isInitialized && window.syncManager.db) {
+        try {
+          const doc = await window.syncManager.withTimeout(
+            window.syncManager.db.collection(FIRESTORE_COLLECTION).doc(FIRESTORE_DOC).get(),
+            4000
+          );
+          this.cloudLoaded = true;
+          if (doc && doc.exists) {
+            const data = doc.data();
+            if (Array.isArray(data.rows)) {
+              this.rows = data.rows;
+              this.saveRowsLocal();
+              this.refreshAllMounted();
+            }
+          }
+        } catch (e) {}
+      }
+    }
+
+    escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    notify(msg, type = 'info') {
+      if (window.app && typeof window.app.showToast === 'function') {
+        window.app.showToast(msg, type);
+      }
+    }
+
+    mount(containerId, context = {}) {
+      const isAdmin = context.mode === 'admin' || context.team === 'ADMIN';
+      const userTeam = isAdmin ? 'ADMIN' : normalizeTeamName(context.team || 'Đội 02');
+      this.mountedContainers.set(containerId, { isAdmin, userTeam });
+      this.render(containerId);
+      this.loadFromCloudIfNeeded();
+    }
+
+    refreshAllMounted() {
+      this.mountedContainers.forEach((_, cid) => {
+        if (document.getElementById(cid)) {
+          this.render(cid);
+        }
+      });
+    }
+
+    getVisibleRows(isAdmin, userTeam) {
+      let list = this.rows.map((r, i) => ({ ...r, _idx: i }));
+      if (isAdmin) {
+        if (this.filterTeam !== 'ALL') {
+          list = list.filter(r => normalizeTeamName(r.team) === this.filterTeam);
+        }
+      } else {
+        list = list.filter(r => normalizeTeamName(r.team) === userTeam || normalizeTeamName(r.ownerTeam) === userTeam);
+      }
+
+      const q = (this.searchQuery || '').trim().toLowerCase();
+      if (q) {
+        list = list.filter(r =>
+          String(r.team || '').toLowerCase().includes(q) ||
+          String(r.vehicleName || '').toLowerCase().includes(q) ||
+          String(r.condition || '').toLowerCase().includes(q) ||
+          String(r.spareParts || '').toLowerCase().includes(q) ||
+          String(r.note || '').toLowerCase().includes(q)
+        );
+      }
+      return list;
+    }
+
+    render(containerId) {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+      const ctx = this.mountedContainers.get(containerId) || { isAdmin: false, userTeam: 'Đội 02' };
+      const { isAdmin, userTeam } = ctx;
+      const visible = this.getVisibleRows(isAdmin, userTeam);
+
+      const filterTeamSet = new Set(TEAM_OPTIONS);
+      this.rows.forEach(r => {
+        const t = normalizeTeamName(r.team);
+        if (t) filterTeamSet.add(t);
+      });
+      const filterTeamOptions = Array.from(filterTeamSet);
+
+      const uniqueVehicles = new Set(
+        visible.map(r => String(r.vehicleName || '').trim().toUpperCase()).filter(Boolean)
+      );
+      let muaMoiCount = 0;
+      let xuatKhoCount = 0;
+      visible.forEach(r => {
+        const n = String(r.note || '').toLowerCase();
+        if (n.includes('mua mới') || n.includes('mua moi')) muaMoiCount++;
+        if (n.includes('xuất kho') || n.includes('xuat kho')) xuatKhoCount++;
+      });
+
+      const datalistId = `transport-note-suggestions-${containerId}`;
+
+      container.innerHTML = `
+        <div class="space-y-4">
+          <!-- Header & Thanh công cụ -->
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+              <span class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-500 text-white flex items-center justify-center text-base shadow-sm">
+                <i class="fa-solid fa-truck-fast"></i>
+              </span>
+              <div>
+                <h2 class="font-extrabold text-slate-800 text-sm sm:text-base uppercase">Cơ Xưởng Vận Tải</h2>
+                <p class="text-[11px] text-slate-500 font-medium">Bảng theo dõi và sửa chữa xe cày</p>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              ${isAdmin ? `
+                <select data-tr-role="filter-team" class="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-700 outline-none">
+                  <option value="ALL" ${this.filterTeam === 'ALL' ? 'selected' : ''}>Tất cả các đội</option>
+                  ${filterTeamOptions.map(t => `<option value="${this.escapeHtml(t)}" ${this.filterTeam === t ? 'selected' : ''}>${this.escapeHtml(t)}</option>`).join('')}
+                </select>
+              ` : ''}
+              <div class="relative">
+                <i class="fa-solid fa-magnifying-glass text-slate-400 text-[11px] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                <input type="text" data-tr-role="search" value="${this.escapeHtml(this.searchQuery)}" placeholder="Tìm xe, phụ tùng..."
+                  class="pl-7 pr-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 w-36 sm:w-44 focus:ring-2 focus:ring-emerald-500 focus:bg-white outline-none">
+              </div>
+              <button type="button" data-tr-action="add-row"
+                class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow-sm transition active:scale-95">
+                <i class="fa-solid fa-plus"></i> Thêm dòng
+              </button>
+              <button type="button" data-tr-action="save-all"
+                class="bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg flex items-center gap-1.5 shadow-sm transition active:scale-95">
+                <i class="fa-solid fa-floppy-disk"></i> Lưu dữ liệu
+              </button>
+              <input type="file" data-tr-role="import-file" accept=".xlsx,.xls,.csv" class="hidden">
+              <button type="button" data-tr-action="import-excel"
+                class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 transition">
+                <i class="fa-solid fa-file-import"></i> Import Excel
+              </button>
+              <button type="button" data-tr-action="export-excel"
+                class="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 transition">
+                <i class="fa-solid fa-file-excel"></i> Xuất Excel
+              </button>
+              <button type="button" data-tr-action="export-image"
+                class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow-sm transition active:scale-95">
+                <i class="fa-solid fa-image"></i> Xuất Ảnh
+              </button>
+              <button type="button" data-tr-action="clear-all" title="Xóa toàn bộ dữ liệu"
+                class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 transition">
+                <i class="fa-solid fa-trash-can"></i> Xóa tất cả
+              </button>
+            </div>
+          </div>
+
+          <!-- Thống kê nhanh -->
+          <div class="grid grid-cols-3 gap-3">
+            <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+              <div class="text-[11px] font-semibold text-slate-400 uppercase">Tổng Lượt Sửa</div>
+              <div class="text-lg font-black text-emerald-700 mt-0.5">${visible.length} <span class="text-xs font-semibold text-slate-500">lượt</span></div>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+              <div class="text-[11px] font-semibold text-slate-400 uppercase">Số Xe Theo Dõi</div>
+              <div class="text-lg font-black text-sky-700 mt-0.5">${uniqueVehicles.size} <span class="text-xs font-semibold text-slate-500">xe</span></div>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+              <div class="text-[11px] font-semibold text-slate-400 uppercase">Mua Mới / Xuất Kho</div>
+              <div class="text-sm sm:text-base font-black text-amber-700 mt-1">
+                <span>${muaMoiCount}</span> <span class="text-[11px] font-semibold text-slate-500">mua</span>
+                <span class="text-slate-300 mx-1">/</span>
+                <span class="text-teal-700">${xuatKhoCount}</span> <span class="text-[11px] font-semibold text-slate-500">kho</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bảng theo dõi & sửa chữa xe cày (Chuẩn 6 cột theo mẫu Excel) -->
+          <div class="bg-white rounded-xl shadow-sm border border-slate-300 overflow-hidden">
+            <div style="background-color: #b4e5a2;" class="px-4 py-2.5 text-center border-b border-slate-300">
+              <h3 class="font-extrabold text-slate-900 text-xs sm:text-sm uppercase tracking-wide">
+                BẢNG THEO DÕI VÀ SỬA CHỮA XE CÀY
+              </h3>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs sm:text-sm border-collapse">
+                <thead>
+                  <tr style="background-color: #caeefb;" class="text-slate-900 font-bold text-center border-b border-slate-300">
+                    <th class="p-2.5 border-r border-slate-300 w-12">STT</th>
+                    <th class="p-2.5 border-r border-slate-300 min-w-[115px]">TÊN ĐỘI</th>
+                    <th class="p-2.5 border-r border-slate-300 min-w-[115px]">TÊN XE</th>
+                    <th class="p-2.5 border-r border-slate-300 min-w-[200px]">TÌNH TRẠNG</th>
+                    <th class="p-2.5 border-r border-slate-300 min-w-[200px]">PHỤ TÙNG THAY THẾ</th>
+                    <th class="p-2.5 border-r border-slate-300 min-w-[140px]">GHI CHÚ</th>
+                    <th class="p-2.5 w-12 text-center">Xóa</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${visible.length === 0 ? `
+                    <tr>
+                      <td colspan="7" class="p-8 text-center text-slate-400">
+                        <i class="fa-solid fa-tractor text-3xl text-slate-300 mb-2 block"></i>
+                        <div class="text-xs sm:text-sm font-medium">Chưa có dữ liệu theo dõi sửa chữa xe cày.</div>
+                        <div class="text-[11px] mt-1">Bấm <b>Thêm dòng</b> hoặc <b>Import Excel</b> để bắt đầu nhập liệu.</div>
+                      </td>
+                    </tr>
+                  ` : visible.map((r, visIdx) => {
+                    const currentTeam = r.team !== undefined ? normalizeTeamName(r.team) : userTeam;
+                    return `
+                      <tr class="border-b border-slate-200 hover:bg-emerald-50/30 transition" data-tr-row="${r._idx}">
+                        <td class="p-1.5 border-r border-slate-200 text-center font-bold text-slate-600">${visIdx + 1}</td>
+                        <td class="p-1.5 border-r border-slate-200">
+                          <div class="relative flex items-center">
+                            <input type="text" data-tr-field="team" data-idx="${r._idx}" value="${this.escapeHtml(currentTeam)}"
+                              placeholder="Đội 01, 02, 03..." autocomplete="off"
+                              class="w-full bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 focus:border-emerald-400 rounded-md pl-2 pr-7 py-1.5 text-xs sm:text-sm font-bold text-slate-800 outline-none transition">
+                            <button type="button" data-tr-team-picker="${r._idx}" title="Chọn nhanh Đội 01, 02, 03"
+                              class="absolute right-0 inset-y-0 px-2 text-slate-400 hover:text-emerald-600 flex items-center justify-center cursor-pointer">
+                              <i class="fa-solid fa-caret-down text-xs pointer-events-none"></i>
+                            </button>
+                          </div>
+                        </td>
+                        <td class="p-1.5 border-r border-slate-200">
+                          <input type="text" data-tr-field="vehicleName" data-idx="${r._idx}" value="${this.escapeHtml(r.vehicleName || '')}"
+                            placeholder="VD: MK101"
+                            class="w-full bg-transparent hover:bg-slate-50 focus:bg-white border border-transparent focus:border-emerald-400 rounded-md px-2 py-1.5 text-xs sm:text-sm font-bold text-slate-800 uppercase outline-none transition">
+                        </td>
+                        <td class="p-1.5 border-r border-slate-200">
+                          <input type="text" data-tr-field="condition" data-idx="${r._idx}" value="${this.escapeHtml(r.condition || '')}"
+                            placeholder="VD: Hư vỏ trước..."
+                            class="w-full bg-transparent hover:bg-slate-50 focus:bg-white border border-transparent focus:border-emerald-400 rounded-md px-2 py-1.5 text-xs sm:text-sm text-slate-800 outline-none transition">
+                        </td>
+                        <td class="p-1.5 border-r border-slate-200">
+                          <input type="text" data-tr-field="spareParts" data-idx="${r._idx}" value="${this.escapeHtml(r.spareParts || '')}"
+                            placeholder="VD: Thay vỏ 11-2-20..."
+                            class="w-full bg-transparent hover:bg-slate-50 focus:bg-white border border-transparent focus:border-emerald-400 rounded-md px-2 py-1.5 text-xs sm:text-sm text-slate-800 outline-none transition">
+                        </td>
+                        <td class="p-1.5 border-r border-slate-200">
+                          <input type="text" list="${datalistId}" data-tr-field="note" data-idx="${r._idx}" value="${this.escapeHtml(r.note || '')}"
+                            placeholder="Mua mới / Xuất kho"
+                            class="w-full bg-transparent hover:bg-slate-50 focus:bg-white border border-transparent focus:border-emerald-400 rounded-md px-2 py-1.5 text-xs sm:text-sm font-medium text-slate-700 outline-none transition">
+                        </td>
+                        <td class="p-1.5 text-center">
+                          <button type="button" data-tr-delete="${r._idx}" title="Xóa dòng này"
+                            class="text-rose-400 hover:text-rose-600 hover:bg-rose-50 p-1.5 rounded-lg transition">
+                            <i class="fa-solid fa-trash-can text-xs"></i>
+                          </button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <datalist id="${datalistId}">
+            <option value="Mua mới"></option>
+            <option value="Xuất kho"></option>
+            <option value="Đang sửa chữa"></option>
+            <option value="Đã hoàn thành"></option>
+          </datalist>
+        </div>
+      `;
+
+      this.bindContainerEvents(containerId, ctx);
+    }
+
+    bindContainerEvents(containerId, ctx) {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+      const { isAdmin, userTeam } = ctx;
+
+      const filterEl = container.querySelector('[data-tr-role="filter-team"]');
+      if (filterEl) {
+        filterEl.addEventListener('change', (e) => {
+          this.filterTeam = e.target.value;
+          this.render(containerId);
+        });
+      }
+
+      const searchEl = container.querySelector('[data-tr-role="search"]');
+      if (searchEl) {
+        searchEl.addEventListener('input', (e) => {
+          this.searchQuery = e.target.value;
+          const pos = e.target.selectionStart;
+          this.render(containerId);
+          const nextInput = container.querySelector('[data-tr-role="search"]');
+          if (nextInput) {
+            nextInput.focus();
+            try { nextInput.setSelectionRange(pos, pos); } catch (err) {}
+          }
+        });
+      }
+
+      const btnAdd = container.querySelector('[data-tr-action="add-row"]');
+      if (btnAdd) {
+        btnAdd.addEventListener('click', () => {
+          const defaultTeam = isAdmin
+            ? (this.filterTeam !== 'ALL' ? this.filterTeam : 'Đội 01')
+            : userTeam;
+          this.rows.push({
+            id: 'TR_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+            team: defaultTeam,
+            ownerTeam: isAdmin ? defaultTeam : userTeam,
+            vehicleName: '',
+            condition: '',
+            spareParts: '',
+            note: '',
+            updatedAt: new Date().toISOString()
+          });
+          this.saveRowsLocal();
+          this.render(containerId);
+          const lastIdx = this.rows.length - 1;
+          const vehInput = container.querySelector(`[data-tr-field="vehicleName"][data-idx="${lastIdx}"]`);
+          if (vehInput) vehInput.focus();
+        });
+      }
+
+      const btnSave = container.querySelector('[data-tr-action="save-all"]');
+      if (btnSave) {
+        btnSave.addEventListener('click', async () => {
+          const synced = await this.syncToCloud();
+          if (window.app && typeof window.app.addAuditLog === 'function') {
+            const u = window.app.currentUser;
+            const logTeam = u && u.role === 'admin' ? 'ADMIN' : (u ? u.team : userTeam);
+            const logUser = u ? u.fullName : userTeam;
+            window.app.addAuditLog(logTeam, logUser, `Lưu Bảng Sửa Chữa Xe Cày (${this.rows.length} dòng)`);
+          }
+          this.notify(
+            synced
+              ? 'Đã lưu và đồng bộ Bảng Sửa Chữa Xe Cày lên Server!'
+              : 'Đã lưu Bảng Sửa Chữa Xe Cày trên máy (sẽ tự đồng bộ khi có mạng).',
+            'success'
+          );
+        });
+      }
+
+      const importInput = container.querySelector('[data-tr-role="import-file"]');
+      const btnImport = container.querySelector('[data-tr-action="import-excel"]');
+      if (btnImport && importInput) {
+        btnImport.addEventListener('click', () => importInput.click());
+        importInput.addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (file) {
+            this.handleImportExcel(file, containerId, ctx);
+          }
+          importInput.value = '';
+        });
+      }
+
+      const btnExportExcel = container.querySelector('[data-tr-action="export-excel"]');
+      if (btnExportExcel) {
+        btnExportExcel.addEventListener('click', () => this.handleExportExcel(ctx));
+      }
+
+      const btnExportImage = container.querySelector('[data-tr-action="export-image"]');
+      if (btnExportImage) {
+        btnExportImage.addEventListener('click', () => this.handleExportImage(ctx));
+      }
+
+      const btnClear = container.querySelector('[data-tr-action="clear-all"]');
+      if (btnClear) {
+        btnClear.addEventListener('click', async () => {
+          const scopeText = isAdmin && this.filterTeam === 'ALL'
+            ? 'toàn bộ dữ liệu Bảng Sửa Chữa Xe Cày'
+            : `toàn bộ dữ liệu của ${isAdmin ? this.filterTeam : userTeam}`;
+          if (!confirm(`Bạn có chắc muốn xóa ${scopeText} không?`)) return;
+
+          if (isAdmin && this.filterTeam === 'ALL') {
+            this.rows = [];
+          } else {
+            const targetTeam = isAdmin ? this.filterTeam : userTeam;
+            this.rows = this.rows.filter(r => normalizeTeamName(r.team) !== targetTeam);
+          }
+          await this.syncToCloud();
+          this.refreshAllMounted();
+          this.notify('Đã xóa dữ liệu thành công', 'info');
+        });
+      }
+
+      container.querySelectorAll('[data-tr-field]').forEach(el => {
+        const handler = (e) => {
+          const idx = parseInt(el.getAttribute('data-idx'), 10);
+          const field = el.getAttribute('data-tr-field');
+          if (!isNaN(idx) && this.rows[idx]) {
+            this.rows[idx][field] = e.target.value;
+            this.rows[idx].updatedAt = new Date().toISOString();
+            this.saveRowsLocal();
+          }
+        };
+        el.addEventListener('input', handler);
+        el.addEventListener('change', (e) => {
+          handler(e);
+          if (el.getAttribute('data-tr-field') === 'note' || el.getAttribute('data-tr-field') === 'vehicleName' || el.getAttribute('data-tr-field') === 'team') {
+            this.render(containerId);
+          }
+        });
+        if (el.getAttribute('data-tr-field') === 'team') {
+          el.addEventListener('focus', () => {
+            const idx = parseInt(el.getAttribute('data-idx'), 10);
+            this.openTeamDropdown(el, idx, containerId);
+          });
+        }
+      });
+
+      container.querySelectorAll('[data-tr-team-picker]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const idx = parseInt(btn.getAttribute('data-tr-team-picker'), 10);
+          const inputEl = container.querySelector(`[data-tr-field="team"][data-idx="${idx}"]`);
+          if (inputEl) {
+            this.openTeamDropdown(inputEl, idx, containerId);
+          }
+        });
+      });
+
+      container.querySelectorAll('[data-tr-delete]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const idx = parseInt(btn.getAttribute('data-tr-delete'), 10);
+          if (isNaN(idx) || !this.rows[idx]) return;
+          if (!confirm('Xóa dòng theo dõi sửa chữa này?')) return;
+          this.rows.splice(idx, 1);
+          await this.syncToCloud();
+          this.refreshAllMounted();
+          this.notify('Đã xóa dòng', 'info');
+        });
+      });
+    }
+
+    closeTeamDropdown() {
+      const existing = document.getElementById('tr-floating-team-dropdown');
+      if (existing) existing.remove();
+      if (this._teamDropdownOutsideHandler) {
+        document.removeEventListener('mousedown', this._teamDropdownOutsideHandler);
+        this._teamDropdownOutsideHandler = null;
+      }
+    }
+
+    openTeamDropdown(inputEl, rowIdx, containerId) {
+      this.closeTeamDropdown();
+      const rect = inputEl.getBoundingClientRect();
+      const currentVal = normalizeTeamName(inputEl.value);
+
+      const menu = document.createElement('div');
+      menu.id = 'tr-floating-team-dropdown';
+      menu.style.cssText = `position:fixed;left:${rect.left}px;top:${rect.bottom + 4}px;min-width:${Math.max(rect.width, 150)}px;z-index:9999;`;
+      menu.className = 'bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 overflow-hidden text-xs';
+
+      TEAM_OPTIONS.forEach(opt => {
+        const isSelected = currentVal === opt;
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = `w-full text-left px-3 py-2 font-bold flex items-center justify-between gap-2 transition ${
+          isSelected ? 'bg-emerald-50 text-emerald-800' : 'text-slate-700 hover:bg-slate-50'
+        }`;
+        item.innerHTML = `<span>${this.escapeHtml(opt)}</span>${isSelected ? '<i class="fa-solid fa-check text-emerald-600 text-[11px]"></i>' : ''}`;
+        item.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          if (this.rows[rowIdx]) {
+            this.rows[rowIdx].team = opt;
+            this.rows[rowIdx].updatedAt = new Date().toISOString();
+            this.saveRowsLocal();
+          }
+          this.closeTeamDropdown();
+          this.render(containerId);
+        });
+        menu.appendChild(item);
+      });
+
+      const hint = document.createElement('div');
+      hint.className = 'px-3 py-1.5 border-t border-slate-100 text-[10px] text-slate-400 italic';
+      hint.textContent = 'Hoặc gõ trực tiếp tên đội khác';
+      menu.appendChild(hint);
+
+      document.body.appendChild(menu);
+
+      // Đảm bảo menu không bị tràn mép dưới màn hình
+      const mRect = menu.getBoundingClientRect();
+      if (mRect.bottom > window.innerHeight - 8) {
+        menu.style.top = `${Math.max(8, rect.top - mRect.height - 4)}px`;
+      }
+
+      this._teamDropdownOutsideHandler = (e) => {
+        if (!menu.contains(e.target) && e.target !== inputEl) {
+          this.closeTeamDropdown();
+        }
+      };
+      setTimeout(() => {
+        document.addEventListener('mousedown', this._teamDropdownOutsideHandler);
+      }, 0);
+    }
+
+    handleImportExcel(file, containerId, ctx) {
+      if (typeof XLSX === 'undefined') {
+        this.notify('Thư viện đọc Excel (SheetJS) chưa sẵn sàng', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        try {
+          const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+          const ws = wb.Sheets[wb.SheetNames[0]];
+          const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+
+          // Tìm hàng tiêu đề (chứa TÊN XE hoặc TÌNH TRẠNG)
+          let headerIdx = -1;
+          for (let i = 0; i < Math.min(matrix.length, 10); i++) {
+            const joined = matrix[i].map(c => String(c || '').toUpperCase()).join(' | ');
+            if (joined.includes('TÊN XE') || joined.includes('TEN XE') || joined.includes('TÌNH TRẠNG')) {
+              headerIdx = i;
+              break;
+            }
+          }
+
+          const startRow = headerIdx >= 0 ? headerIdx + 1 : 0;
+          let imported = 0;
+          const { isAdmin, userTeam } = ctx;
+
+          for (let i = startRow; i < matrix.length; i++) {
+            const row = matrix[i];
+            if (!Array.isArray(row)) continue;
+            const colTeam = String(row[1] ?? '').trim();
+            const colVehicle = String(row[2] ?? '').trim();
+            const colCondition = String(row[3] ?? '').trim();
+            const colSpareParts = String(row[4] ?? '').trim();
+            const colNote = String(row[5] ?? '').trim();
+
+            if (!colVehicle && !colCondition && !colSpareParts) continue;
+
+            const resolvedTeam = isAdmin
+              ? normalizeTeamName(colTeam || 'Đội 01')
+              : (colTeam ? normalizeTeamName(colTeam) : userTeam);
+
+            this.rows.push({
+              id: 'TR_' + Date.now() + '_' + i,
+              team: resolvedTeam,
+              ownerTeam: isAdmin ? resolvedTeam : userTeam,
+              vehicleName: colVehicle,
+              condition: colCondition,
+              spareParts: colSpareParts,
+              note: colNote,
+              updatedAt: new Date().toISOString()
+            });
+            imported++;
+          }
+
+          if (imported === 0) {
+            this.notify('Không tìm thấy dòng dữ liệu hợp lệ trong file Excel', 'warning');
+            return;
+          }
+
+          await this.syncToCloud();
+          this.refreshAllMounted();
+          this.notify(`Đã import thành công ${imported} dòng từ file Excel!`, 'success');
+        } catch (err) {
+          console.error('Lỗi import Excel Cơ Xưởng Vận Tải:', err);
+          this.notify('Không thể đọc file Excel. Vui lòng kiểm tra lại định dạng file.', 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    handleExportExcel(ctx) {
+      if (typeof XLSX === 'undefined') {
+        this.notify('Thư viện xuất Excel (SheetJS) chưa sẵn sàng', 'error');
+        return;
+      }
+      const visible = this.getVisibleRows(ctx.isAdmin, ctx.userTeam);
+      const aoa = [
+        ['BẢNG THEO DÕI VÀ SỬA CHỮA XE CÀY', '', '', '', '', ''],
+        ['STT', 'TÊN ĐỘI', 'TÊN XE', 'TÌNH TRẠNG', 'PHỤ TÙNG THAY THẾ', 'GHI CHÚ']
+      ];
+      visible.forEach((r, idx) => {
+        aoa.push([
+          idx + 1,
+          normalizeTeamName(r.team || ''),
+          r.vehicleName || '',
+          r.condition || '',
+          r.spareParts || '',
+          r.note || ''
+        ]);
+      });
+
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 5 } }];
+      ws['!cols'] = [
+        { wch: 6 },
+        { wch: 14 },
+        { wch: 14 },
+        { wch: 30 },
+        { wch: 28 },
+        { wch: 18 }
+      ];
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'SuaChuaXeCay');
+      const today = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(wb, `Bang_Theo_Doi_Sua_Chua_Xe_Cay_${today}.xlsx`);
+      this.notify('Đã xuất file Excel thành công!', 'success');
+    }
+
+    async handleExportImage(ctx) {
+      if (typeof html2canvas === 'undefined') {
+        this.notify('Thư viện xuất ảnh chưa sẵn sàng', 'error');
+        return;
+      }
+      const visible = this.getVisibleRows(ctx.isAdmin, ctx.userTeam);
+      const todayVN = new Date().toLocaleDateString('vi-VN');
+
+      const wrapper = document.createElement('div');
+      wrapper.style.cssText = 'position:fixed;left:-99999px;top:0;width:980px;background:#ffffff;padding:24px;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a;';
+      wrapper.innerHTML = `
+        <div style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:flex-end;">
+          <div style="font-size:12px;font-weight:700;color:#047857;text-transform:uppercase;">CÔNG TY TNHH PTCS ĐỒNG NAI KRATIE — CƠ XƯỞNG VẬN TẢI</div>
+          <div style="font-size:11px;color:#64748b;">Ngày xuất: ${todayVN}</div>
+        </div>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;border:1px solid #475569;">
+          <thead>
+            <tr>
+              <th colspan="6" style="background:#b4e5a2;color:#0f172a;font-size:16px;font-weight:800;padding:10px;border:1px solid #475569;text-align:center;">
+                BẢNG THEO DÕI VÀ SỬA CHỮA XE CÀY
+              </th>
+            </tr>
+            <tr style="background:#caeefb;color:#0f172a;font-weight:700;text-align:center;">
+              <th style="padding:8px;border:1px solid #475569;width:54px;">STT</th>
+              <th style="padding:8px;border:1px solid #475569;width:110px;">TÊN ĐỘI</th>
+              <th style="padding:8px;border:1px solid #475569;width:110px;">TÊN XE</th>
+              <th style="padding:8px;border:1px solid #475569;">TÌNH TRẠNG</th>
+              <th style="padding:8px;border:1px solid #475569;">PHỤ TÙNG THAY THẾ</th>
+              <th style="padding:8px;border:1px solid #475569;width:140px;">GHI CHÚ</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${visible.length === 0 ? `
+              <tr>
+                <td colspan="6" style="padding:18px;text-align:center;color:#64748b;border:1px solid #94a3b8;">Chưa có dữ liệu</td>
+              </tr>
+            ` : visible.map((r, i) => `
+              <tr style="background:${i % 2 === 0 ? '#ffffff' : '#f8fafc'};">
+                <td style="padding:8px;border:1px solid #94a3b8;text-align:center;font-weight:700;">${i + 1}</td>
+                <td style="padding:8px;border:1px solid #94a3b8;text-align:center;font-weight:700;">${this.escapeHtml(normalizeTeamName(r.team || ''))}</td>
+                <td style="padding:8px;border:1px solid #94a3b8;text-align:center;font-weight:700;">${this.escapeHtml(r.vehicleName || '')}</td>
+                <td style="padding:8px;border:1px solid #94a3b8;">${this.escapeHtml(r.condition || '')}</td>
+                <td style="padding:8px;border:1px solid #94a3b8;">${this.escapeHtml(r.spareParts || '')}</td>
+                <td style="padding:8px;border:1px solid #94a3b8;text-align:center;">${this.escapeHtml(r.note || '')}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+      document.body.appendChild(wrapper);
+
+      try {
+        const canvas = await html2canvas(wrapper, { scale: 2, backgroundColor: '#ffffff' });
+        const link = document.createElement('a');
+        const today = new Date().toISOString().slice(0, 10);
+        link.download = `Bang_Sua_Chua_Xe_Cay_${today}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        this.notify('Đã xuất ảnh báo cáo thành công!', 'success');
+      } catch (e) {
+        console.error('Lỗi xuất ảnh Cơ Xưởng Vận Tải:', e);
+        this.notify('Không thể xuất ảnh báo cáo', 'error');
+      } finally {
+        document.body.removeChild(wrapper);
+      }
+    }
+  }
+
+  window.TransportReportManager = new TransportReportController();
+})();

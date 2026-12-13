@@ -179,60 +179,129 @@
   </div>
 
 
+  <!-- ==================== MÀN HÌNH 2: TRANG CHỦ (HUB CHỨC NĂNG) ==================== -->
+  <div id="screen-home"
+    class="hidden flex-1 flex flex-col min-h-screen bg-gradient-to-b from-emerald-50/40 via-white to-slate-50/80">
+    <!-- Top Header Trang chủ -->
+    <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-emerald-100/70">
+      <div class="max-w-lg mx-auto px-4 py-3.5 flex items-center justify-between">
+        <div class="w-9 h-9 rounded-xl overflow-hidden bg-[#015322] shadow-sm ring-1 ring-emerald-500/30 flex items-center justify-center shrink-0">
+          <img src="icon-192.png?v=21.0" alt="DNKC" class="w-full h-full object-contain">
+        </div>
+        <h1 class="text-lg font-extrabold text-slate-900 tracking-tight">Trang chủ</h1>
+        <button type="button" id="btn-home-logout" title="Đăng xuất"
+          class="w-9 h-9 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 flex items-center justify-center transition active:scale-95">
+          <i class="fa-solid fa-right-from-bracket text-sm"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Nội dung Trang chủ -->
+    <main class="max-w-lg mx-auto w-full px-4 py-5 flex-1 flex flex-col gap-4">
+      <!-- Thẻ 1: Chào theo buổi & Người dùng -->
+      <div
+        class="bg-white rounded-[24px] p-4 border border-emerald-100/90 shadow-[0_8px_28px_-12px_rgba(16,185,129,0.22)] flex items-center gap-4">
+        <div id="home-greeting-icon-box"
+          class="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-500 to-blue-600 text-white flex items-center justify-center shadow-lg shadow-emerald-600/20 shrink-0">
+          <i id="home-greeting-icon" class="fa-solid fa-moon text-2xl"></i>
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center justify-between gap-2">
+            <h2 id="home-greeting-title" class="text-lg font-extrabold text-slate-900 leading-tight truncate">Chào buổi tối</h2>
+            <span id="home-user-badge"
+              class="shrink-0 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Đội 02</span>
+          </div>
+          <p id="home-greeting-subtitle" class="text-xs sm:text-sm text-slate-500 font-medium mt-1 leading-snug">
+            Chúc bạn một ngày làm việc hiệu quả và an toàn!
+          </p>
+        </div>
+      </div>
+
+      <!-- Thẻ 2: Thông tin ngày làm việc & Trạng thái đồng bộ -->
+      <div
+        class="bg-white rounded-[24px] p-4 border border-emerald-100/90 shadow-[0_8px_28px_-12px_rgba(16,185,129,0.22)] flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3.5 min-w-0">
+          <div
+            class="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-green-400 text-white flex items-center justify-center shadow-md shadow-emerald-500/20 shrink-0">
+            <i class="fa-regular fa-calendar-check text-xl"></i>
+          </div>
+          <div class="min-w-0">
+            <div id="home-today-date" class="text-sm sm:text-base font-extrabold text-slate-900 truncate">Hôm nay</div>
+            <div class="flex items-center gap-1.5 mt-1 text-xs font-medium text-slate-500">
+              <span id="home-sync-dot" class="w-2 h-2 rounded-full bg-emerald-500 inline-block shrink-0"></span>
+              <span id="home-sync-status" class="truncate">Trực tuyến • Đã sẵn sàng đồng bộ</span>
+            </div>
+          </div>
+        </div>
+        <button type="button" id="btn-home-refresh" title="Làm mới dữ liệu"
+          class="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-500 to-green-400 hover:from-emerald-600 hover:to-green-500 text-white flex items-center justify-center shadow-md shadow-emerald-500/25 active:scale-95 transition shrink-0">
+          <i id="home-refresh-icon" class="fa-solid fa-rotate text-base"></i>
+        </button>
+      </div>
+
+      <!-- Lưới 2 cột các chức năng chính -->
+      <div class="grid grid-cols-2 gap-4 pt-1">
+        <!-- Ô 1: Báo Cáo Sản Xuất -->
+        <button type="button" data-home-module="production"
+          class="home-module-card group bg-white hover:bg-emerald-50/40 rounded-[24px] p-5 border border-slate-100 hover:border-emerald-200 shadow-[0_10px_30px_-14px_rgba(15,23,42,0.16)] hover:shadow-[0_14px_32px_-12px_rgba(16,185,129,0.28)] flex flex-col items-center justify-center text-center gap-3.5 min-h-[156px] active:scale-[0.97] transition duration-200">
+          <div
+            class="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-600 to-green-500 text-white flex items-center justify-center shadow-lg shadow-emerald-600/25 group-hover:scale-105 transition">
+            <i class="fa-solid fa-chart-line text-2xl"></i>
+          </div>
+          <span class="text-sm sm:text-[15px] font-bold text-slate-800 leading-snug">Báo Cáo<br>Sản Xuất</span>
+        </button>
+
+        <!-- Ô 2: Báo Cáo Lượng Mưa -->
+        <button type="button" data-home-module="rain"
+          class="home-module-card group bg-white hover:bg-emerald-50/40 rounded-[24px] p-5 border border-slate-100 hover:border-emerald-200 shadow-[0_10px_30px_-14px_rgba(15,23,42,0.16)] hover:shadow-[0_14px_32px_-12px_rgba(16,185,129,0.28)] flex flex-col items-center justify-center text-center gap-3.5 min-h-[156px] active:scale-[0.97] transition duration-200">
+          <div
+            class="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-500 to-sky-500 text-white flex items-center justify-center shadow-lg shadow-emerald-500/25 group-hover:scale-105 transition">
+            <i class="fa-solid fa-cloud-rain text-2xl"></i>
+          </div>
+          <span class="text-sm sm:text-[15px] font-bold text-slate-800 leading-snug">Báo Cáo<br>Lượng Mưa</span>
+        </button>
+
+        <!-- Ô 3: Thu Hoạch Mì -->
+        <button type="button" data-home-module="other"
+          class="home-module-card group bg-white hover:bg-emerald-50/40 rounded-[24px] p-5 border border-slate-100 hover:border-emerald-200 shadow-[0_10px_30px_-14px_rgba(15,23,42,0.16)] hover:shadow-[0_14px_32px_-12px_rgba(16,185,129,0.28)] flex flex-col items-center justify-center text-center gap-3.5 min-h-[156px] active:scale-[0.97] transition duration-200">
+          <div
+            class="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-600 to-lime-500 text-white flex items-center justify-center shadow-lg shadow-emerald-600/25 group-hover:scale-105 transition">
+            <i class="fa-solid fa-seedling text-2xl"></i>
+          </div>
+          <span class="text-sm sm:text-[15px] font-bold text-slate-800 leading-snug">Thu Hoạch Mì<br>2026</span>
+        </button>
+
+        <!-- Ô 4: Cơ Xưởng Vận Tải -->
+        <button type="button" data-home-module="transport"
+          class="home-module-card group relative bg-white hover:bg-emerald-50/40 rounded-[24px] p-5 border border-slate-100 hover:border-emerald-200 shadow-[0_10px_30px_-14px_rgba(15,23,42,0.16)] hover:shadow-[0_14px_32px_-12px_rgba(16,185,129,0.28)] flex flex-col items-center justify-center text-center gap-3.5 min-h-[156px] active:scale-[0.97] transition duration-200">
+          <span
+            class="absolute top-2.5 right-2.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">Mới</span>
+          <div
+            class="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-500 text-white flex items-center justify-center shadow-lg shadow-teal-600/25 group-hover:scale-105 transition">
+            <i class="fa-solid fa-truck-fast text-2xl"></i>
+          </div>
+          <span class="text-sm sm:text-[15px] font-bold text-slate-800 leading-snug">Cơ Xưởng<br>Vận Tải</span>
+        </button>
+      </div>
+
+      <!-- Footer nhỏ -->
+      <div class="mt-auto pt-4 text-center text-[11px] text-slate-400 font-medium">
+        CÔNG TY TNHH PTCS ĐỒNG NAI KRATIE • Vườn Cây
+      </div>
+    </main>
+  </div>
+
+
   <!-- ==================== MÀN HÌNH 2: NHẬP DỮ LIỆU BÁO CÁO (ĐỘI) ==================== -->
   <div id="screen-app" class="hidden flex-1 flex flex-col pb-24 md:pb-8">
     <!-- Header ứng dụng -->
     <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
       <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center space-x-2.5 sm:space-x-3">
-          <div class="relative shrink-0" id="client-menu-wrapper">
-            <button type="button" id="btn-client-menu-toggle" title="Mở cây thư mục công việc"
-              class="relative w-11 h-11 rounded-2xl overflow-visible shadow-md ring-2 ring-emerald-500/40 hover:ring-emerald-500 bg-[#015322] flex items-center justify-center transition active:scale-95 cursor-pointer">
-              <img src="icon-192.png?v=21.0" alt="DNKC" class="w-full h-full object-contain rounded-2xl">
-              <span
-                class="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-emerald-600 text-white border-2 border-white flex items-center justify-center shadow">
-                <i class="fa-solid fa-chevron-down text-[9px]"></i>
-              </span>
-            </button>
-
-            <!-- Cây thư mục Công Việc (Đội) -->
-            <div id="client-tree-menu"
-              class="hidden absolute left-0 top-full mt-2.5 w-72 bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 overflow-hidden text-left">
-              <div class="bg-emerald-900 text-white px-3.5 py-2.5 flex items-center justify-between">
-                <span class="text-xs font-bold flex items-center gap-2">
-                  <i class="fa-solid fa-folder-tree text-emerald-300"></i>
-                  <span>Danh Mục Công Việc</span>
-                </span>
-                <span class="text-[10px] text-emerald-200">Chọn mục</span>
-              </div>
-              <div class="p-3 space-y-1.5 text-xs">
-                <div class="flex items-center gap-1.5 font-bold text-slate-700 px-1 py-0.5">
-                  <i class="fa-solid fa-folder-open text-amber-500"></i>
-                  <span>Công Việc Đội Sản Xuất</span>
-                </div>
-                <div class="ml-3 pl-3 border-l-2 border-emerald-200 space-y-1">
-                  <button type="button" data-client-task="production"
-                    class="client-tree-btn w-full text-left px-2.5 py-2 rounded-lg font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center gap-2 transition">
-                    <span class="text-emerald-400 font-mono text-[11px]">├─</span>
-                    <i class="fa-solid fa-tree text-emerald-600"></i>
-                    <span>Báo Cáo Sản Xuất</span>
-                  </button>
-                  <button type="button" data-client-task="rain"
-                    class="client-tree-btn w-full text-left px-2.5 py-2 rounded-lg font-semibold text-slate-600 hover:bg-sky-50 hover:text-sky-800 border border-transparent flex items-center gap-2 transition">
-                    <span class="text-slate-300 font-mono text-[11px]">├─</span>
-                    <i class="fa-solid fa-cloud-rain text-sky-500"></i>
-                    <span>Báo Cáo Lượng Mưa</span>
-                  </button>
-                  <button type="button" data-client-task="other"
-                    class="client-tree-btn w-full text-left px-2.5 py-2 rounded-lg font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-800 border border-transparent flex items-center gap-2 transition">
-                    <span class="text-slate-300 font-mono text-[11px]">└─</span>
-                    <i class="fa-solid fa-seedling text-amber-600"></i>
-                    <span>Thu Hoạch Mì 2026</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
+          <button type="button" data-go-home="1" title="Về Trang chủ"
+            class="w-11 h-11 rounded-2xl overflow-hidden shadow-md ring-2 ring-emerald-500/30 hover:ring-emerald-500 bg-[#015322] flex items-center justify-center transition active:scale-95 cursor-pointer shrink-0">
+            <img src="icon-192.png?v=21.0" alt="DNKC" class="w-full h-full object-contain">
+          </button>
           <div>
             <div class="text-[11px] font-semibold text-emerald-800 uppercase tracking-wider">CÔNG TY TNHH PTCS ĐỒNG NAI
               KRATIE</div>
@@ -285,17 +354,18 @@
       </button>
     </div>
 
-    <!-- Thanh hiển thị hạng mục đang chọn (bấm để mở cây thư mục) -->
+    <!-- Thanh điều hướng Trang chủ & hạng mục đang chọn -->
     <div class="bg-slate-50 border-b border-slate-200">
       <div class="max-w-7xl mx-auto px-4 py-1.5 flex items-center justify-between gap-2 text-xs">
-        <button type="button" id="btn-client-breadcrumb-menu"
-          class="inline-flex items-center gap-1.5 font-bold text-emerald-800 hover:text-emerald-950 transition">
-          <i class="fa-solid fa-folder-tree text-emerald-600"></i>
-          <span>Hạng mục:</span>
-          <span id="client-active-task-label" class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-md">Báo Cáo Sản Xuất</span>
-          <i class="fa-solid fa-caret-down text-slate-400"></i>
-        </button>
-        <span class="text-[11px] text-slate-400 hidden sm:inline">Bấm vào biểu tượng góc trái để chuyển hạng mục</span>
+        <div class="flex items-center gap-2 min-w-0">
+          <button type="button" id="btn-client-go-home"
+            class="inline-flex items-center gap-1.5 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-lg font-bold shadow-sm active:scale-95 transition shrink-0">
+            <i class="fa-solid fa-house text-[11px]"></i>
+            <span>Trang chủ</span>
+          </button>
+          <span class="text-slate-300">/</span>
+          <span id="client-active-task-label" class="bg-emerald-100 text-emerald-800 font-bold px-2.5 py-0.5 rounded-md truncate">Báo Cáo Sản Xuất</span>
+        </div>
       </div>
     </div>
 
@@ -429,6 +499,11 @@
       <div id="client-task-other" class="hidden">
         <div id="client-cassava-root"></div>
       </div>
+
+      <!-- CÔNG VIỆC 4: CƠ XƯỞNG VẬN TẢI -->
+      <div id="client-task-transport" class="hidden">
+        <div id="client-transport-root"></div>
+      </div>
     </main>
 
     <!-- Thanh thao tác cố định dưới cùng Mobile -->
@@ -471,98 +546,10 @@
     <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
       <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center space-x-3">
-          <div class="relative shrink-0" id="admin-menu-wrapper">
-            <button type="button" id="btn-admin-menu-toggle" title="Mở cây thư mục quản trị"
-              class="relative w-11 h-11 rounded-2xl overflow-visible shadow-lg ring-2 ring-emerald-400/60 hover:ring-emerald-400 bg-[#015322] flex items-center justify-center transition active:scale-95 cursor-pointer">
-              <img src="icon-192.png?v=21.0" alt="DNKC" class="w-full h-full object-contain rounded-2xl">
-              <span
-                class="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-emerald-500 text-white border-2 border-slate-900 flex items-center justify-center shadow">
-                <i class="fa-solid fa-chevron-down text-[9px]"></i>
-              </span>
-            </button>
-
-            <!-- Cây thư mục Quản Trị Admin -->
-            <div id="admin-tree-menu"
-              class="hidden absolute left-0 top-full mt-2.5 w-80 bg-slate-900 text-white rounded-2xl shadow-2xl border border-slate-700 z-50 overflow-hidden text-left">
-              <div class="bg-slate-950 px-3.5 py-2.5 flex items-center justify-between border-b border-slate-800">
-                <span class="text-xs font-bold flex items-center gap-2 text-emerald-300">
-                  <i class="fa-solid fa-folder-tree"></i>
-                  <span>Cây Thư Mục Quản Trị</span>
-                </span>
-                <span class="text-[10px] text-slate-400">Admin</span>
-              </div>
-              <div class="p-3 space-y-2 text-xs max-h-[70vh] overflow-y-auto">
-                <div>
-                  <div class="flex items-center gap-1.5 font-bold text-emerald-300 px-1 py-0.5">
-                    <i class="fa-solid fa-folder-open text-amber-400"></i>
-                    <span>Báo Cáo Sản Xuất</span>
-                  </div>
-                  <div class="ml-3 pl-3 border-l-2 border-slate-700 space-y-1 mt-1">
-                    <button type="button" data-admin-tree-tab="dashboard"
-                      class="admin-tree-btn w-full text-left px-2.5 py-1.5 rounded-lg font-bold bg-emerald-600 text-white flex items-center gap-2 transition">
-                      <span class="text-emerald-200 font-mono text-[11px]">├─</span>
-                      <i class="fa-solid fa-chart-pie"></i>
-                      <span>Theo Dõi Trực Quan</span>
-                    </button>
-                    <button type="button" data-admin-tree-tab="accounts"
-                      class="admin-tree-btn w-full text-left px-2.5 py-1.5 rounded-lg font-semibold text-slate-300 hover:bg-slate-800 hover:text-white flex items-center gap-2 transition">
-                      <span class="text-slate-500 font-mono text-[11px]">├─</span>
-                      <i class="fa-solid fa-users-gear"></i>
-                      <span>Tài Khoản & Mật Khẩu</span>
-                    </button>
-                    <button type="button" data-admin-tree-tab="logs"
-                      class="admin-tree-btn w-full text-left px-2.5 py-1.5 rounded-lg font-semibold text-slate-300 hover:bg-slate-800 hover:text-white flex items-center gap-2 transition">
-                      <span class="text-slate-500 font-mono text-[11px]">├─</span>
-                      <i class="fa-solid fa-clock-rotate-left"></i>
-                      <span>Lịch Sử & Audit Log</span>
-                    </button>
-                    <button type="button" data-admin-tree-tab="quicktasks"
-                      class="admin-tree-btn w-full text-left px-2.5 py-1.5 rounded-lg font-semibold text-slate-300 hover:bg-slate-800 hover:text-white flex items-center gap-2 transition">
-                      <span class="text-slate-500 font-mono text-[11px]">├─</span>
-                      <i class="fa-solid fa-wand-magic-sparkles"></i>
-                      <span>Cấu Hình Gợi Ý Nhanh</span>
-                    </button>
-                    <button type="button" data-admin-tree-tab="excel"
-                      class="admin-tree-btn w-full text-left px-2.5 py-1.5 rounded-lg font-semibold text-slate-300 hover:bg-slate-800 hover:text-white flex items-center gap-2 transition">
-                      <span class="text-slate-500 font-mono text-[11px]">└─</span>
-                      <i class="fa-solid fa-file-excel"></i>
-                      <span>Xuất Excel Nâng Cao</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <div class="flex items-center gap-1.5 font-bold text-sky-300 px-1 py-0.5">
-                    <i class="fa-solid fa-folder-open text-sky-400"></i>
-                    <span>Báo Cáo Lượng Mưa</span>
-                  </div>
-                  <div class="ml-3 pl-3 border-l-2 border-slate-700 space-y-1 mt-1">
-                    <button type="button" data-admin-tree-tab="rain"
-                      class="admin-tree-btn w-full text-left px-2.5 py-1.5 rounded-lg font-semibold text-slate-300 hover:bg-slate-800 hover:text-white flex items-center gap-2 transition">
-                      <span class="text-slate-500 font-mono text-[11px]">└─</span>
-                      <i class="fa-solid fa-cloud-rain text-sky-400"></i>
-                      <span>Tổng Hợp & Chi Tiết Mưa</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <div class="flex items-center gap-1.5 font-bold text-amber-300 px-1 py-0.5">
-                    <i class="fa-solid fa-folder-open text-amber-400"></i>
-                    <span>Hạng Mục Khác</span>
-                  </div>
-                  <div class="ml-3 pl-3 border-l-2 border-slate-700 space-y-1 mt-1">
-                    <button type="button" data-admin-tree-tab="other"
-                      class="admin-tree-btn w-full text-left px-2.5 py-1.5 rounded-lg font-semibold text-slate-300 hover:bg-slate-800 hover:text-white flex items-center gap-2 transition">
-                      <span class="text-slate-500 font-mono text-[11px]">└─</span>
-                      <i class="fa-solid fa-seedling text-amber-400"></i>
-                      <span>Thu Hoạch Mì 2026</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+          <button type="button" data-go-home="1" title="Về Trang chủ"
+            class="w-11 h-11 rounded-2xl overflow-hidden shadow-lg ring-2 ring-emerald-400/50 hover:ring-emerald-400 bg-[#015322] flex items-center justify-center transition active:scale-95 cursor-pointer shrink-0">
+            <img src="icon-192.png?v=21.0" alt="DNKC" class="w-full h-full object-contain">
+          </button>
           <div>
             <div class="text-[11px] font-semibold text-emerald-400 uppercase tracking-widest">CÔNG TY TNHH PTCS ĐỒNG NAI
               KRATIE</div>
@@ -571,6 +558,10 @@
         </div>
 
         <div class="flex items-center space-x-2">
+          <button type="button" id="btn-admin-go-home"
+            class="bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 text-xs font-bold px-2.5 py-1.5 rounded-lg transition flex items-center gap-1.5 shadow">
+            <i class="fa-solid fa-house"></i> <span>Trang chủ</span>
+          </button>
           <span
             class="bg-slate-800 text-emerald-300 text-xs px-2.5 py-1.5 rounded-lg font-semibold hidden sm:inline-flex items-center gap-1.5 border border-slate-700">
             <i class="fa-solid fa-circle-check text-emerald-400"></i> Quản Trị Viên
@@ -595,8 +586,8 @@
         </div>
       </div>
 
-      <!-- Navigation Tabs -->
-      <div class="bg-slate-800 border-t border-slate-700">
+      <!-- Navigation Tabs (chỉ thuộc nhóm Báo Cáo Sản Xuất & Quản Trị) -->
+      <div id="admin-production-tabs-bar" class="bg-slate-800 border-t border-slate-700">
         <div class="max-w-7xl mx-auto px-2 flex overflow-x-auto space-x-1 py-1.5 text-xs font-semibold scrollbar-none">
           <button data-tab="dashboard"
             class="admin-tab-btn active px-3.5 py-2 rounded-lg bg-emerald-600 text-white flex items-center gap-1.5 whitespace-nowrap transition">
@@ -617,10 +608,6 @@
           <button data-tab="excel"
             class="admin-tab-btn px-3.5 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-700 flex items-center gap-1.5 whitespace-nowrap transition">
             <i class="fa-solid fa-file-excel"></i> Xuất Excel Nâng Cao
-          </button>
-          <button data-tab="rain"
-            class="admin-tab-btn px-3.5 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-700 flex items-center gap-1.5 whitespace-nowrap transition">
-            <i class="fa-solid fa-cloud-rain text-sky-400"></i> Báo Cáo Lượng Mưa
           </button>
         </div>
       </div>
@@ -725,12 +712,43 @@
 
       <!-- TAB 2: QUẢN LÝ TÀI KHOẢN & MẬT KHẨU -->
       <section id="pane-admin-accounts" class="admin-tab-pane hidden space-y-6">
-        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-          <div class="bg-slate-50 p-4 border-b border-slate-200 flex items-center justify-between">
+        <!-- Form Tạo Tài Khoản Mới -->
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-emerald-200/80">
+          <h3 class="font-bold text-sm text-slate-800 mb-1 flex items-center gap-2">
+            <i class="fa-solid fa-user-plus text-emerald-600"></i>
+            <span>Tạo Tài Khoản Mới</span>
+          </h3>
+          <p class="text-xs text-slate-500 mb-3.5">Thêm tài khoản mới cho Đội sản xuất hoặc bộ phận (VD: Đội 04, Cơ Xưởng, Vận Tải...). Tài khoản mới sẽ tự động hiển thị trên màn hình đăng nhập.</p>
+          <form id="form-add-team-account" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
             <div>
-              <h3 class="font-bold text-sm text-slate-800">Danh Sách Tài Khoản & Mật Khẩu Các Đội</h3>
-              <p class="text-xs text-slate-500 mt-0.5">Admin có thể tạo hoặc thay đổi tên đội trưởng và mật khẩu đăng
-                nhập cho từng đội tại đây.</p>
+              <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Tên tài khoản / Đội <span class="text-rose-500">*</span></label>
+              <input type="text" id="input-new-acc-team" required placeholder="VD: Đội 04, Cơ Xưởng..."
+                class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white">
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Tên người dùng / Đội trưởng <span class="text-rose-500">*</span></label>
+              <input type="text" id="input-new-acc-leader" required placeholder="VD: Nguyễn Văn A"
+                class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-medium outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white">
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Mật khẩu / Mã PIN <span class="text-rose-500">*</span></label>
+              <input type="text" id="input-new-acc-pin" required placeholder="VD: 123456" value="123456"
+                class="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono font-bold outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white">
+            </div>
+            <div>
+              <button type="submit"
+                class="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2.5 rounded-lg transition shadow flex items-center justify-center gap-1.5 active:scale-95">
+                <i class="fa-solid fa-plus"></i> Thêm Tài Khoản
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="bg-slate-50 p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="font-bold text-sm text-slate-800">Danh Sách Tài Khoản & Mật Khẩu</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Admin có thể tạo mới, chỉnh sửa tên, mật khẩu hoặc xóa tài khoản tại đây.</p>
             </div>
             <button id="btn-save-all-accounts"
               class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg transition flex items-center gap-1.5 shadow">
@@ -742,10 +760,10 @@
             <table class="w-full text-xs sm:text-sm text-left">
               <thead>
                 <tr class="text-slate-400 uppercase text-[11px] border-b border-slate-200">
-                  <th class="pb-3 font-semibold">Đội Sản Xuất</th>
-                  <th class="pb-3 font-semibold">Tên Đội Trưởng Mặc Định</th>
+                  <th class="pb-3 font-semibold">Tài Khoản / Đội</th>
+                  <th class="pb-3 font-semibold">Tên Người Dùng Mặc Định</th>
                   <th class="pb-3 font-semibold">Mật Khẩu / Mã PIN Ca Trực</th>
-                  <th class="pb-3 font-semibold text-center">Trạng Thái</th>
+                  <th class="pb-3 font-semibold text-center">Thao Tác</th>
                 </tr>
               </thead>
               <tbody id="admin-accounts-tbody" class="divide-y divide-slate-100">
@@ -799,21 +817,37 @@
       <section id="pane-admin-logs" class="admin-tab-pane hidden space-y-4">
         <div
           class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center space-x-2">
-            <label class="text-xs font-bold text-slate-600 uppercase">Lọc theo Đội:</label>
-            <select id="admin-filter-log-team"
-              class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-semibold outline-none focus:ring-2 focus:ring-emerald-500">
-              <option value="ALL">Tất cả các đội</option>
-              <option value="Đội 01">Đội sản xuất 01</option>
-              <option value="Đội 02">Đội sản xuất 02</option>
-              <option value="Đội 03">Đội sản xuất 03</option>
-              <option value="ADMIN">Admin</option>
-            </select>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <div class="flex items-center space-x-2">
+              <label class="text-xs font-bold text-slate-600 uppercase">Tài khoản:</label>
+              <select id="admin-filter-log-team"
+                class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-semibold outline-none focus:ring-2 focus:ring-emerald-500">
+                <option value="ALL">Tất cả tài khoản</option>
+                <option value="Đội 01">Đội sản xuất 01</option>
+                <option value="Đội 02">Đội sản xuất 02</option>
+                <option value="Đội 03">Đội sản xuất 03</option>
+                <option value="ADMIN">Admin</option>
+              </select>
+            </div>
+            <div class="relative">
+              <i class="fa-solid fa-magnifying-glass text-slate-400 text-[11px] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+              <input type="text" id="admin-search-log" placeholder="Tìm tên, hoạt động..."
+                class="pl-7 pr-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-medium outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white w-44 sm:w-56">
+            </div>
+            <span id="admin-logs-summary" class="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
+              0 hoạt động
+            </span>
           </div>
-          <button id="btn-clear-admin-logs"
-            class="text-rose-600 hover:text-rose-800 text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-rose-50 transition flex items-center gap-1">
-            <i class="fa-solid fa-trash-can"></i> Xóa lịch sử log
-          </button>
+          <div class="flex items-center gap-2">
+            <button type="button" id="btn-refresh-admin-logs"
+              class="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold px-3 py-1.5 rounded-lg transition flex items-center gap-1.5">
+              <i class="fa-solid fa-rotate"></i> Đồng bộ Log
+            </button>
+            <button id="btn-clear-admin-logs"
+              class="text-rose-600 hover:text-rose-800 text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-rose-50 transition flex items-center gap-1">
+              <i class="fa-solid fa-trash-can"></i> Xóa lịch sử log
+            </button>
+          </div>
         </div>
 
         <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
@@ -822,7 +856,7 @@
               <thead>
                 <tr class="text-slate-400 uppercase text-[11px] border-b border-slate-200">
                   <th class="pb-2.5 font-semibold">Thời gian</th>
-                  <th class="pb-2.5 font-semibold">Đội</th>
+                  <th class="pb-2.5 font-semibold">Tài khoản / Đội</th>
                   <th class="pb-2.5 font-semibold">Người thực hiện</th>
                   <th class="pb-2.5 font-semibold">Hoạt động</th>
                 </tr>
@@ -927,6 +961,11 @@
       <!-- TAB 7: HẠNG MỤC KHÁC (THU HOẠCH MÌ 2026) -->
       <section id="pane-admin-other" class="admin-tab-pane hidden space-y-6">
         <div id="admin-cassava-root"></div>
+      </section>
+
+      <!-- TAB 8: CƠ XƯỞNG VẬN TẢI -->
+      <section id="pane-admin-transport" class="admin-tab-pane hidden space-y-6">
+        <div id="admin-transport-root"></div>
       </section>
 
     </main>
@@ -1229,7 +1268,8 @@
   <script src="firebase-config.js?v=54.0"></script>
   <script src="rain-report.js?v=1.9"></script>
   <script src="cassava-report.js?v=2.4"></script>
-  <script src="app.js?v=54.0"></script>
+  <script src="transport-report.js?v=1.3"></script>
+  <script src="app.js?v=59.0"></script>
   <script>
     // Đăng ký Service Worker an toàn (chống vòng lặp reload liên tục trên điện thoại)
     if ('serviceWorker' in navigator) {
