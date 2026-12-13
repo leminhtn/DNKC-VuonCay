@@ -172,7 +172,9 @@
           String(r.spareParts || '').toLowerCase().includes(q) ||
           String(r.note || '').toLowerCase().includes(q) ||
           String(r.date || '').toLowerCase().includes(q) ||
-          this.fmtDateVN(r.date).toLowerCase().includes(q)
+          this.fmtDateVN(r.date).toLowerCase().includes(q) ||
+          String(r.exitDate || '').toLowerCase().includes(q) ||
+          this.fmtDateVN(r.exitDate).toLowerCase().includes(q)
         );
       }
       return list;
@@ -297,14 +299,15 @@
                     <th class="p-2.5 border-r border-slate-300 min-w-[200px]">TÌNH TRẠNG</th>
                     <th class="p-2.5 border-r border-slate-300 min-w-[200px]">PHỤ TÙNG THAY THẾ</th>
                     <th class="p-2.5 border-r border-slate-300 min-w-[140px]">GHI CHÚ</th>
-                    <th class="p-2.5 border-r border-slate-300 min-w-[135px]">NGÀY NHẬP/XUẤT</th>
+                    <th class="p-2.5 border-r border-slate-300 min-w-[135px]">NGÀY NHẬP XƯỞNG</th>
+                    <th class="p-2.5 border-r border-slate-300 min-w-[135px]">NGÀY XUẤT XƯỞNG</th>
                     <th class="p-2.5 w-12 text-center">Xóa</th>
                   </tr>
                 </thead>
                 <tbody>
                   ${visible.length === 0 ? `
                     <tr>
-                      <td colspan="8" class="p-8 text-center text-slate-400">
+                      <td colspan="9" class="p-8 text-center text-slate-400">
                         <i class="fa-solid fa-tractor text-3xl text-slate-300 mb-2 block"></i>
                         <div class="text-xs sm:text-sm font-medium">Chưa có dữ liệu theo dõi sửa chữa xe cày.</div>
                         <div class="text-[11px] mt-1">Bấm <b>Thêm dòng</b> hoặc <b>Import Excel</b> để bắt đầu nhập liệu.</div>
@@ -348,6 +351,10 @@
                         </td>
                         <td class="p-1.5 border-r border-slate-200">
                           <input type="date" data-tr-field="date" data-idx="${r._idx}" value="${this.escapeHtml(r.date || '')}"
+                            class="w-full bg-transparent hover:bg-slate-50 focus:bg-white border border-transparent focus:border-emerald-400 rounded-md px-2 py-1.5 text-xs font-semibold text-slate-700 outline-none transition">
+                        </td>
+                        <td class="p-1.5 border-r border-slate-200">
+                          <input type="date" data-tr-field="exitDate" data-idx="${r._idx}" value="${this.escapeHtml(r.exitDate || '')}"
                             class="w-full bg-transparent hover:bg-slate-50 focus:bg-white border border-transparent focus:border-emerald-400 rounded-md px-2 py-1.5 text-xs font-semibold text-slate-700 outline-none transition">
                         </td>
                         <td class="p-1.5 text-center">
@@ -418,6 +425,7 @@
             spareParts: '',
             note: '',
             date: this.getTodayISO(),
+            exitDate: '',
             updatedAt: new Date().toISOString()
           });
           this.saveRowsLocal();
@@ -637,6 +645,7 @@
             const colSpareParts = String(row[4] ?? '').trim();
             const colNote = String(row[5] ?? '').trim();
             const colDate = this.parseImportedDate(row[6]);
+            const colExitDate = this.parseImportedDate(row[7]);
 
             if (!colVehicle && !colCondition && !colSpareParts) continue;
 
@@ -653,6 +662,7 @@
               spareParts: colSpareParts,
               note: colNote,
               date: colDate,
+              exitDate: colExitDate,
               updatedAt: new Date().toISOString()
             });
             imported++;
@@ -681,8 +691,8 @@
       }
       const visible = this.getVisibleRows(ctx.isAdmin, ctx.userTeam);
       const aoa = [
-        ['BẢNG THEO DÕI VÀ SỬA CHỮA XE CÀY', '', '', '', '', '', ''],
-        ['STT', 'TÊN ĐỘI', 'TÊN XE', 'TÌNH TRẠNG', 'PHỤ TÙNG THAY THẾ', 'GHI CHÚ', 'NGÀY NHẬP/XUẤT']
+        ['BẢNG THEO DÕI VÀ SỬA CHỮA XE CÀY', '', '', '', '', '', '', ''],
+        ['STT', 'TÊN ĐỘI', 'TÊN XE', 'TÌNH TRẠNG', 'PHỤ TÙNG THAY THẾ', 'GHI CHÚ', 'NGÀY NHẬP XƯỞNG', 'NGÀY XUẤT XƯỞNG']
       ];
       visible.forEach((r, idx) => {
         aoa.push([
@@ -692,12 +702,13 @@
           r.condition || '',
           r.spareParts || '',
           r.note || '',
-          this.fmtDateVN(r.date || '')
+          this.fmtDateVN(r.date || ''),
+          this.fmtDateVN(r.exitDate || '')
         ]);
       });
 
       const ws = XLSX.utils.aoa_to_sheet(aoa);
-      ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 6 } }];
+      ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 7 } }];
       ws['!cols'] = [
         { wch: 6 },
         { wch: 14 },
@@ -705,7 +716,8 @@
         { wch: 30 },
         { wch: 28 },
         { wch: 18 },
-        { wch: 16 }
+        { wch: 18 },
+        { wch: 18 }
       ];
 
       const wb = XLSX.utils.book_new();
@@ -724,7 +736,7 @@
       const todayVN = new Date().toLocaleDateString('vi-VN');
 
       const wrapper = document.createElement('div');
-      wrapper.style.cssText = 'position:fixed;left:-99999px;top:0;width:1100px;background:#ffffff;padding:24px;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a;';
+      wrapper.style.cssText = 'position:fixed;left:-99999px;top:0;width:1240px;background:#ffffff;padding:24px;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a;';
       wrapper.innerHTML = `
         <div style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:flex-end;">
           <div style="font-size:12px;font-weight:700;color:#047857;text-transform:uppercase;">CÔNG TY TNHH PTCS ĐỒNG NAI KRATIE — CƠ XƯỞNG VẬN TẢI</div>
@@ -733,24 +745,25 @@
         <table style="width:100%;border-collapse:collapse;font-size:13px;border:1px solid #475569;">
           <thead>
             <tr>
-              <th colspan="7" style="background:#b4e5a2;color:#0f172a;font-size:16px;font-weight:800;padding:10px;border:1px solid #475569;text-align:center;">
+              <th colspan="8" style="background:#b4e5a2;color:#0f172a;font-size:16px;font-weight:800;padding:10px;border:1px solid #475569;text-align:center;">
                 BẢNG THEO DÕI VÀ SỬA CHỮA XE CÀY
               </th>
             </tr>
             <tr style="background:#caeefb;color:#0f172a;font-weight:700;text-align:center;">
-              <th style="padding:8px;border:1px solid #475569;width:50px;">STT</th>
-              <th style="padding:8px;border:1px solid #475569;width:100px;">TÊN ĐỘI</th>
-              <th style="padding:8px;border:1px solid #475569;width:100px;">TÊN XE</th>
+              <th style="padding:8px;border:1px solid #475569;width:48px;">STT</th>
+              <th style="padding:8px;border:1px solid #475569;width:96px;">TÊN ĐỘI</th>
+              <th style="padding:8px;border:1px solid #475569;width:96px;">TÊN XE</th>
               <th style="padding:8px;border:1px solid #475569;">TÌNH TRẠNG</th>
               <th style="padding:8px;border:1px solid #475569;">PHỤ TÙNG THAY THẾ</th>
-              <th style="padding:8px;border:1px solid #475569;width:125px;">GHI CHÚ</th>
-              <th style="padding:8px;border:1px solid #475569;width:130px;">NGÀY NHẬP/XUẤT</th>
+              <th style="padding:8px;border:1px solid #475569;width:120px;">GHI CHÚ</th>
+              <th style="padding:8px;border:1px solid #475569;width:130px;">NGÀY NHẬP XƯỞNG</th>
+              <th style="padding:8px;border:1px solid #475569;width:130px;">NGÀY XUẤT XƯỞNG</th>
             </tr>
           </thead>
           <tbody>
             ${visible.length === 0 ? `
               <tr>
-                <td colspan="7" style="padding:18px;text-align:center;color:#64748b;border:1px solid #94a3b8;">Chưa có dữ liệu</td>
+                <td colspan="8" style="padding:18px;text-align:center;color:#64748b;border:1px solid #94a3b8;">Chưa có dữ liệu</td>
               </tr>
             ` : visible.map((r, i) => `
               <tr style="background:${i % 2 === 0 ? '#ffffff' : '#f8fafc'};">
@@ -761,6 +774,7 @@
                 <td style="padding:8px;border:1px solid #94a3b8;">${this.escapeHtml(r.spareParts || '')}</td>
                 <td style="padding:8px;border:1px solid #94a3b8;text-align:center;">${this.escapeHtml(r.note || '')}</td>
                 <td style="padding:8px;border:1px solid #94a3b8;text-align:center;font-weight:600;">${this.escapeHtml(this.fmtDateVN(r.date || ''))}</td>
+                <td style="padding:8px;border:1px solid #94a3b8;text-align:center;font-weight:600;">${this.escapeHtml(this.fmtDateVN(r.exitDate || ''))}</td>
               </tr>
             `).join('')}
           </tbody>
