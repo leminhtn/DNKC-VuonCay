@@ -236,10 +236,23 @@
                   ${filterTeamOptions.map(t => `<option value="${this.escapeHtml(t)}" ${this.filterTeam === t ? 'selected' : ''}>${this.escapeHtml(t)}</option>`).join('')}
                 </select>
               ` : ''}
-              <div class="relative">
-                <i class="fa-solid fa-magnifying-glass text-slate-400 text-[11px] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-                <input type="text" data-tr-role="search" value="${this.escapeHtml(this.searchQuery)}" placeholder="Tìm xe, phụ tùng..."
-                  class="pl-7 pr-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 w-36 sm:w-44 focus:ring-2 focus:ring-emerald-500 focus:bg-white outline-none">
+              <div class="flex items-center bg-slate-50 border border-slate-200 rounded-lg overflow-hidden focus-within:ring-2 focus-within:ring-emerald-500 focus-within:bg-white">
+                <div class="relative flex items-center">
+                  <i class="fa-solid fa-magnifying-glass text-slate-400 text-[11px] absolute left-2.5 pointer-events-none"></i>
+                  <input type="text" data-tr-role="search" value="${this.escapeHtml(this.searchQuery)}" placeholder="Tìm xe, phụ tùng..."
+                    class="pl-7 pr-6 py-1.5 bg-transparent text-xs font-medium text-slate-700 w-36 sm:w-44 outline-none">
+                  ${this.searchQuery ? `
+                    <button type="button" data-tr-action="clear-search" title="Xóa tìm kiếm"
+                      class="absolute right-1.5 text-slate-400 hover:text-rose-500 text-xs px-1">
+                      <i class="fa-solid fa-xmark"></i>
+                    </button>
+                  ` : ''}
+                </div>
+                <button type="button" data-tr-action="search-btn" title="Tìm kiếm"
+                  class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-2.5 py-1.5 flex items-center gap-1 transition active:scale-95 shrink-0">
+                  <i class="fa-solid fa-magnifying-glass text-[10px]"></i>
+                  <span>Tìm</span>
+                </button>
               </div>
               ${!readOnly ? `
               <button type="button" data-tr-action="add-row"
@@ -417,6 +430,19 @@
       }
 
       const searchEl = container.querySelector('[data-tr-role="search"]');
+      const runSearch = (notifyIfEmpty = false) => {
+        if (searchEl) this.searchQuery = searchEl.value;
+        this.render(containerId);
+        if (notifyIfEmpty) {
+          const found = this.getVisibleRows(showAll, userTeam).length;
+          if (this.searchQuery.trim()) {
+            this.notify(
+              found > 0 ? `Tìm thấy ${found} kết quả cho "${this.searchQuery.trim()}"` : `Không tìm thấy kết quả cho "${this.searchQuery.trim()}"`,
+              found > 0 ? 'info' : 'warning'
+            );
+          }
+        }
+      };
       if (searchEl) {
         searchEl.addEventListener('input', (e) => {
           this.searchQuery = e.target.value;
@@ -427,6 +453,25 @@
             nextInput.focus();
             try { nextInput.setSelectionRange(pos, pos); } catch (err) {}
           }
+        });
+        searchEl.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            runSearch(true);
+          }
+        });
+      }
+
+      const btnSearch = container.querySelector('[data-tr-action="search-btn"]');
+      if (btnSearch) {
+        btnSearch.addEventListener('click', () => runSearch(true));
+      }
+
+      const btnClearSearch = container.querySelector('[data-tr-action="clear-search"]');
+      if (btnClearSearch) {
+        btnClearSearch.addEventListener('click', () => {
+          this.searchQuery = '';
+          this.render(containerId);
         });
       }
 

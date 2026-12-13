@@ -3049,6 +3049,18 @@ class AppController {
       adminSearchLog.addEventListener('input', () => {
         this.renderAdminLogs();
       });
+      adminSearchLog.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          this.renderAdminLogs();
+        }
+      });
+    }
+    const btnSearchLogs = document.getElementById('btn-search-admin-logs');
+    if (btnSearchLogs) {
+      btnSearchLogs.addEventListener('click', () => {
+        this.renderAdminLogs();
+      });
     }
     const btnRefreshLogs = document.getElementById('btn-refresh-admin-logs');
     if (btnRefreshLogs) {

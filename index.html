@@ -887,10 +887,17 @@
                 <option value="ADMIN">Admin</option>
               </select>
             </div>
-            <div class="relative">
-              <i class="fa-solid fa-magnifying-glass text-slate-400 text-[11px] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-              <input type="text" id="admin-search-log" placeholder="Tìm tên, hoạt động..."
-                class="pl-7 pr-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-medium outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white w-44 sm:w-56">
+            <div class="flex items-center bg-slate-50 border border-slate-300 rounded-lg overflow-hidden focus-within:ring-2 focus-within:ring-emerald-500 focus-within:bg-white">
+              <div class="relative flex items-center">
+                <i class="fa-solid fa-magnifying-glass text-slate-400 text-[11px] absolute left-2.5 pointer-events-none"></i>
+                <input type="text" id="admin-search-log" placeholder="Tìm tên, hoạt động..."
+                  class="pl-7 pr-2.5 py-1.5 bg-transparent text-xs font-medium outline-none w-40 sm:w-52">
+              </div>
+              <button type="button" id="btn-search-admin-logs"
+                class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-2.5 py-1.5 flex items-center gap-1 transition active:scale-95 shrink-0">
+                <i class="fa-solid fa-magnifying-glass text-[10px]"></i>
+                <span>Tìm</span>
+              </button>
             </div>
             <span id="admin-logs-summary" class="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
               0 hoạt động
@@ -1326,8 +1333,8 @@
   <script src="firebase-config.js?v=54.0"></script>
   <script src="rain-report.js?v=2.0"></script>
   <script src="cassava-report.js?v=2.5"></script>
-  <script src="transport-report.js?v=1.7"></script>
-  <script src="app.js?v=62.0"></script>
+  <script src="transport-report.js?v=1.8"></script>
+  <script src="app.js?v=63.0"></script>
   <script>
     // Đăng ký Service Worker an toàn (chống vòng lặp reload liên tục trên điện thoại)
     if ('serviceWorker' in navigator) {
