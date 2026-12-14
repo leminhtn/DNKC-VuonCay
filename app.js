@@ -2204,17 +2204,19 @@ class AppController {
             <span>Người lập: ${r.reporter || 'Chưa rõ'}</span>
           </div>
         </div>
-        <div class="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+        <div class="flex items-center gap-1.5 shrink-0">
+          <div class="flex flex-col gap-1.5">
+            <button data-id="${r.id}" class="btn-load-report bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-3 py-1.5 rounded font-semibold transition text-center whitespace-nowrap">
+              Xem / Sửa
+            </button>
+            ${this.canEditModule('production') ? `
+            <button data-id="${r.id}" class="btn-reuse-report bg-sky-600 hover:bg-sky-700 text-white text-xs px-3 py-1.5 rounded font-semibold transition flex items-center justify-center gap-1 whitespace-nowrap" title="Sao chép dữ liệu ngày này sang ngày đang lập báo cáo">
+              <i class="fa-regular fa-copy text-[11px]"></i> Sử dụng lại
+            </button>
+            ` : ''}
+          </div>
           ${this.canEditModule('production') ? `
-          <button data-id="${r.id}" class="btn-reuse-report bg-sky-600 hover:bg-sky-700 text-white text-xs px-2.5 py-1.5 rounded font-semibold transition flex items-center gap-1" title="Sao chép dữ liệu ngày này sang ngày đang lập báo cáo">
-            <i class="fa-regular fa-copy text-[11px]"></i> Sử dụng lại
-          </button>
-          ` : ''}
-          <button data-id="${r.id}" class="btn-load-report bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-2.5 py-1.5 rounded font-semibold transition">
-            Xem / Sửa
-          </button>
-          ${this.canEditModule('production') ? `
-          <button data-id="${r.id}" class="btn-del-report bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs px-2 py-1.5 rounded font-semibold transition" title="Xóa báo cáo này">
+          <button data-id="${r.id}" class="btn-del-report bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs px-2 py-2 rounded font-semibold transition self-stretch flex items-center justify-center" title="Xóa báo cáo này">
             <i class="fa-solid fa-trash-can"></i>
           </button>
           ` : ''}
