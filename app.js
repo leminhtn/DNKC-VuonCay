@@ -2204,30 +2204,47 @@ class AppController {
             <span>Người lập: ${r.reporter || 'Chưa rõ'}</span>
           </div>
         </div>
-        <div class="flex items-center space-x-1.5 shrink-0">
+        <div class="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+          ${this.canEditModule('production') ? `
+          <button data-id="${r.id}" class="btn-reuse-report bg-sky-600 hover:bg-sky-700 text-white text-xs px-2.5 py-1.5 rounded font-semibold transition flex items-center gap-1" title="Sao chép dữ liệu ngày này sang ngày đang lập báo cáo">
+            <i class="fa-regular fa-copy text-[11px]"></i> Sử dụng lại
+          </button>
+          ` : ''}
           <button data-id="${r.id}" class="btn-load-report bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-2.5 py-1.5 rounded font-semibold transition">
             Xem / Sửa
           </button>
+          ${this.canEditModule('production') ? `
           <button data-id="${r.id}" class="btn-del-report bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs px-2 py-1.5 rounded font-semibold transition" title="Xóa báo cáo này">
             <i class="fa-solid fa-trash-can"></i>
           </button>
+          ` : ''}
         </div>
       `;
+
+      const btnReuse = card.querySelector('.btn-reuse-report');
+      if (btnReuse) {
+        btnReuse.addEventListener('click', () => {
+          this.reuseReportForTargetDate(r);
+        });
+      }
 
       card.querySelector('.btn-load-report').addEventListener('click', () => {
         this.loadSpecificReport(r);
         this.modalHistory.classList.add('hidden');
       });
 
-      card.querySelector('.btn-del-report').addEventListener('click', () => {
-        if (confirm(`Bạn có chắc muốn xóa báo cáo ngày ${r.reportDateVN || r.reportDate} của ${r.teamId}?`)) {
-          if (window.syncManager) {
-            window.syncManager.deleteLocalReport(r.id);
+      const btnDel = card.querySelector('.btn-del-report');
+      if (btnDel) {
+        btnDel.addEventListener('click', () => {
+          if (confirm(`Bạn có chắc muốn xóa báo cáo ngày ${r.reportDateVN || r.reportDate} của ${r.teamId}?`)) {
+            if (window.syncManager) {
+              window.syncManager.deleteLocalReport(r.id);
+            }
+            this.renderHistoryList();
+            this.showToast('Đã xóa báo cáo thành công', 'info');
           }
-          this.renderHistoryList();
-          this.showToast('Đã xóa báo cáo thành công', 'info');
-        }
-      });
+        });
+      }
 
       this.historyListContainer.appendChild(card);
     });
@@ -2252,6 +2269,46 @@ class AppController {
         }
       });
     }
+  }
+
+  reuseReportForTargetDate(report) {
+    if (!this.canEditModule('production')) {
+      this.showToast('Tài khoản của bạn chỉ có quyền xem Báo Cáo Sản Xuất!', 'warning');
+      return;
+    }
+    const targetDate = this.isViewingHistory ? this.getTodayDateString() : (this.currentDate || this.getTodayDateString());
+    const sourceDateVN = report.reportDateVN || this.formatDateVN(report.reportDate);
+    const targetDateVN = this.formatDateVN(targetDate);
+
+    if (!confirm(`Sao chép dữ liệu ngày ${sourceDateVN} sang báo cáo ngày ${targetDateVN} để sử dụng lại?\n(Dữ liệu gốc ngày ${sourceDateVN} vẫn được giữ nguyên)`)) {
+      return;
+    }
+
+    this.isViewingHistory = false;
+    if (this.bannerViewingHistory) this.bannerViewingHistory.classList.add('hidden');
+    this.currentDate = targetDate;
+    if (this.reportDateInput) this.reportDateInput.value = targetDate;
+
+    // Kiểm tra xem ngày đích đã có báo cáo chưa để khi bấm Lưu sẽ cập nhật đúng ngày đích (không ghi đè ngày cũ)
+    const teamId = this.currentUser ? this.currentUser.team : 'Đội 02';
+    const existingTarget = window.syncManager
+      ? window.syncManager.getLocalReports().find(r => r.teamId === teamId && r.reportDate === targetDate)
+      : null;
+    this.currentReportId = existingTarget ? existingTarget.id : null;
+
+    this.tappingRows = JSON.parse(JSON.stringify(report.tappingRows || this.getDefaultTappingRows(teamId)));
+    this.otherTasks = JSON.parse(JSON.stringify(report.otherTasks || this.getDefaultOtherTasks(teamId)));
+
+    this.renderTappingRows();
+    this.renderOtherTasks();
+    this.saveCurrentDraft();
+
+    if (this.saveStatusIndicator) {
+      this.saveStatusIndicator.innerHTML = `<i class="fa-regular fa-copy text-sky-600"></i> Đã lấy từ ngày ${sourceDateVN} → ngày ${targetDateVN} (Chưa lưu)`;
+    }
+    if (this.modalHistory) this.modalHistory.classList.add('hidden');
+    this.addAuditLog(teamId, this.currentUser ? this.currentUser.fullName : teamId, `Sử dụng lại dữ liệu ngày ${sourceDateVN} cho ngày ${targetDateVN}`);
+    this.showToast(`Đã lấy dữ liệu ngày ${sourceDateVN} sang ngày ${targetDateVN}. Hãy kiểm tra rồi bấm LƯU BÁO CÁO!`, 'success');
   }
 
   loadSpecificReport(report) {
