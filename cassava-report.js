@@ -159,22 +159,11 @@
         .filter(r => r.team === userTeam);
     }
 
-    render(containerId) {
-      const container = document.getElementById(containerId);
-      if (!container) return;
-      const ctx = this.mountedContainers.get(containerId) || { isAdmin: false, readOnly: false, viewAllTeams: false, userTeam: 'Đội 02' };
-      const { isAdmin, readOnly, viewAllTeams, userTeam } = ctx;
-      const visible = this.getVisibleRows(viewAllTeams || isAdmin, userTeam);
-
-      let totalQty = 0;
-      let totalAmount = 0;
+    buildLotGroups(visible) {
       const groupMap = new Map();
       visible.forEach(r => {
         const qty = parseFloat(r.sanLuong) || 0;
         const amt = this.calcAmount(r.sanLuong, r.donGia);
-        totalQty += qty;
-        totalAmount += amt;
-
         const loKey = String(r.lo || '').trim();
         const thuaKey = String(r.thua || '').trim();
         const key = `${r.team || ''}||${loKey}||${thuaKey}`;
@@ -186,7 +175,8 @@
             dienTich: parseFloat(r.dienTich) || 0,
             trips: 0,
             sanLuong: 0,
-            thanhTien: 0
+            thanhTien: 0,
+            notesSet: new Set()
           });
         }
         const g = groupMap.get(key);
@@ -195,8 +185,35 @@
         g.trips += 1;
         g.sanLuong += qty;
         g.thanhTien += amt;
+        const note = String(r.ghiChu || '').trim();
+        if (note) g.notesSet.add(note);
       });
-      const lotGroups = Array.from(groupMap.values());
+      return Array.from(groupMap.values()).map(g => ({
+        team: g.team,
+        lo: g.lo,
+        thua: g.thua,
+        dienTich: g.dienTich,
+        trips: g.trips,
+        sanLuong: g.sanLuong,
+        thanhTien: g.thanhTien,
+        ghiChu: Array.from(g.notesSet).join('; ')
+      }));
+    }
+
+    render(containerId) {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+      const ctx = this.mountedContainers.get(containerId) || { isAdmin: false, readOnly: false, viewAllTeams: false, userTeam: 'Đội 02' };
+      const { isAdmin, readOnly, viewAllTeams, userTeam } = ctx;
+      const visible = this.getVisibleRows(viewAllTeams || isAdmin, userTeam);
+
+      let totalQty = 0;
+      let totalAmount = 0;
+      visible.forEach(r => {
+        totalQty += parseFloat(r.sanLuong) || 0;
+        totalAmount += this.calcAmount(r.sanLuong, r.donGia);
+      });
+      const lotGroups = this.buildLotGroups(visible);
       const totalGroupArea = lotGroups.reduce((s, g) => s + (g.dienTich || 0), 0);
 
       const defaultTeamForNew = isAdmin ? (this.filterTeam !== 'ALL' ? this.filterTeam : 'Đội 01') : userTeam;
@@ -303,7 +320,7 @@
                     <th class="p-2 border-r border-slate-200">Số chuyến</th>
                     <th class="p-2 border-r border-slate-200">Tổng sản lượng (Tấn)</th>
                     <th class="p-2 border-r border-slate-200">Năng suất (Tấn/ha)</th>
-                    <th class="p-2">Tổng thành tiền (Riel)</th>
+                    <th class="p-2">Ghi chú</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -322,7 +339,7 @@
                         <td class="p-2 border-r border-slate-200 text-slate-600">${g.trips}</td>
                         <td class="p-2 border-r border-slate-200 font-extrabold text-emerald-700">${this.fmtNum(g.sanLuong)}</td>
                         <td class="p-2 border-r border-slate-200 font-semibold text-sky-700">${this.fmtNum(yld)}</td>
-                        <td class="p-2 font-bold text-amber-700">${this.fmtInt(g.thanhTien)}</td>
+                        <td class="p-2 text-left text-slate-600">${this.escapeHtml(g.ghiChu || '')}</td>
                       </tr>
                     `;
                   }).join('')}
@@ -335,7 +352,7 @@
                       <td class="p-2 border-r border-slate-200">${visible.length}</td>
                       <td class="p-2 border-r border-slate-200 text-emerald-800">${this.fmtNum(totalQty)}</td>
                       <td class="p-2 border-r border-slate-200 text-sky-800">${this.fmtNum(totalGroupArea > 0 ? totalQty / totalGroupArea : 0)}</td>
-                      <td class="p-2 text-amber-800">${this.fmtInt(totalAmount)}</td>
+                      <td class="p-2"></td>
                     </tr>
                   </tfoot>
                 ` : ''}
@@ -900,35 +917,10 @@
       XLSX.utils.book_append_sheet(wb, ws, 'Chi tiet');
 
       // Sheet 2: Tổng sản lượng theo Lô + Thửa + Diện tích
-      const groupMap = new Map();
-      visible.forEach(r => {
-        const qty = parseFloat(r.sanLuong) || 0;
-        const amt = this.calcAmount(r.sanLuong, r.donGia);
-        const loKey = String(r.lo || '').trim();
-        const thuaKey = String(r.thua || '').trim();
-        const key = `${r.team || ''}||${loKey}||${thuaKey}`;
-        if (!groupMap.has(key)) {
-          groupMap.set(key, {
-            team: r.team || '',
-            lo: loKey,
-            thua: thuaKey,
-            dienTich: parseFloat(r.dienTich) || 0,
-            trips: 0,
-            sanLuong: 0,
-            thanhTien: 0
-          });
-        }
-        const g = groupMap.get(key);
-        const rowArea = parseFloat(r.dienTich) || 0;
-        if (rowArea > 0 && g.dienTich === 0) g.dienTich = rowArea;
-        g.trips += 1;
-        g.sanLuong += qty;
-        g.thanhTien += amt;
-      });
-      const groups = Array.from(groupMap.values());
+      const groups = this.buildLotGroups(visible);
       const aoaGroup = [
         ['TỔNG SẢN LƯỢNG THEO LÔ + THỬA + DIỆN TÍCH'],
-        ['Tên Đội', 'Tên Lô', 'Thửa', 'Diện tích (ha)', 'Số chuyến', 'Tổng sản lượng (Tấn)', 'Năng suất (Tấn/ha)', 'Tổng thành tiền (Riel)']
+        ['Tên Đội', 'Tên Lô', 'Thửa', 'Diện tích (ha)', 'Số chuyến', 'Tổng sản lượng (Tấn)', 'Năng suất (Tấn/ha)', 'Ghi chú']
       ];
       groups.forEach((g, idx) => {
         const rowNum = idx + 3;
@@ -940,7 +932,7 @@
           g.trips,
           g.sanLuong,
           { f: `IFERROR(F${rowNum}/D${rowNum},0)` },
-          g.thanhTien
+          g.ghiChu || ''
         ]);
       });
       const lastGroupRow = groups.length + 2;
@@ -951,7 +943,7 @@
         groups.length > 0 ? { f: `SUM(E3:E${lastGroupRow})` } : 0,
         groups.length > 0 ? { f: `SUM(F3:F${lastGroupRow})` } : 0,
         groups.length > 0 ? { f: `IFERROR(F${totalGroupRow}/D${totalGroupRow},0)` } : 0,
-        groups.length > 0 ? { f: `SUM(H3:H${lastGroupRow})` } : 0
+        ''
       ]);
       const wsGroup = XLSX.utils.aoa_to_sheet(aoaGroup);
       XLSX.utils.book_append_sheet(wb, wsGroup, 'TongTheoLoThua');
@@ -968,35 +960,11 @@
       const visible = this.getVisibleRows(isAdmin, userTeam);
       let totalQty = 0;
       let totalAmount = 0;
-      const groupMap = new Map();
       visible.forEach(r => {
-        const qty = parseFloat(r.sanLuong) || 0;
-        const amt = this.calcAmount(r.sanLuong, r.donGia);
-        totalQty += qty;
-        totalAmount += amt;
-
-        const loKey = String(r.lo || '').trim();
-        const thuaKey = String(r.thua || '').trim();
-        const key = `${r.team || ''}||${loKey}||${thuaKey}`;
-        if (!groupMap.has(key)) {
-          groupMap.set(key, {
-            team: r.team || '',
-            lo: loKey,
-            thua: thuaKey,
-            dienTich: parseFloat(r.dienTich) || 0,
-            trips: 0,
-            sanLuong: 0,
-            thanhTien: 0
-          });
-        }
-        const g = groupMap.get(key);
-        const rowArea = parseFloat(r.dienTich) || 0;
-        if (rowArea > 0 && g.dienTich === 0) g.dienTich = rowArea;
-        g.trips += 1;
-        g.sanLuong += qty;
-        g.thanhTien += amt;
+        totalQty += parseFloat(r.sanLuong) || 0;
+        totalAmount += this.calcAmount(r.sanLuong, r.donGia);
       });
-      const lotGroups = Array.from(groupMap.values());
+      const lotGroups = this.buildLotGroups(visible);
       const totalGroupArea = lotGroups.reduce((s, g) => s + (g.dienTich || 0), 0);
 
       const summaryTableHtml = `
@@ -1011,7 +979,7 @@
               <th style="border:1px solid #000; padding:5px;">Số chuyến</th>
               <th style="border:1px solid #000; padding:5px;">Tổng sản lượng (Tấn)</th>
               <th style="border:1px solid #000; padding:5px;">Năng suất (Tấn/ha)</th>
-              <th style="border:1px solid #000; padding:5px;">Tổng thành tiền (Riel)</th>
+              <th style="border:1px solid #000; padding:5px;">Ghi chú</th>
             </tr>
           </thead>
           <tbody>
@@ -1026,7 +994,7 @@
                   <td style="border:1px solid #000; padding:4px;">${g.trips}</td>
                   <td style="border:1px solid #000; padding:4px; font-weight:bold;">${this.fmtNum(g.sanLuong)}</td>
                   <td style="border:1px solid #000; padding:4px;">${this.fmtNum(yld)}</td>
-                  <td style="border:1px solid #000; padding:4px;">${this.fmtInt(g.thanhTien)}</td>
+                  <td style="border:1px solid #000; padding:4px; text-align:left;">${this.escapeHtml(g.ghiChu || '')}</td>
                 </tr>
               `;
             }).join('')}
@@ -1038,7 +1006,7 @@
               <td style="border:1px solid #000; padding:5px;">${visible.length}</td>
               <td style="border:1px solid #000; padding:5px;">${this.fmtNum(totalQty)}</td>
               <td style="border:1px solid #000; padding:5px;">${this.fmtNum(totalGroupArea > 0 ? totalQty / totalGroupArea : 0)}</td>
-              <td style="border:1px solid #000; padding:5px;">${this.fmtInt(totalAmount)}</td>
+              <td style="border:1px solid #000; padding:5px;"></td>
             </tr>
           </tfoot>
         </table>
