@@ -20,14 +20,14 @@ const DEFAULT_TAPPING_ROWS_DOI_01 = [
   { to: 6, phien: 'A', nhipDo: 'D4', keHoach: 37, hienCo: '', caoNgay: '', choang: '', ghiChu: '' }
 ];
 
-// Dữ liệu mặc định riêng cho Đội 02 (cố định khi qua ngày mới hoặc reset)
+// Dữ liệu mặc định riêng cho Đội 02
 const DEFAULT_TAPPING_ROWS_DOI_02 = [
-  { to: 1, phien: 'C', nhipDo: 'D4', keHoach: 41, hienCo: 29, caoNgay: 29, choang: 0, ghiChu: '' },
-  { to: 2, phien: 'C', nhipDo: 'D4', keHoach: 41, hienCo: 29, caoNgay: 27, choang: 9, ghiChu: '2.19.20.16.10.16.3.39.14. PC 5.6 giá đình có đám tang.' },
-  { to: 3, phien: 'D', nhipDo: 'D4', keHoach: 41, hienCo: 39, caoNgay: 39, choang: 2, ghiChu: '4.41' },
-  { to: 4, phien: 'A', nhipDo: 'D4', keHoach: 41, hienCo: 41, caoNgay: 41, choang: 0, ghiChu: '' },
-  { to: 5, phien: 'A', nhipDo: 'D4', keHoach: 41, hienCo: 24, caoNgay: 24, choang: 24, ghiChu: '38.30.17.7.26.18.9.4.5.37.28.29.31.32.33.20.2.10.40' },
-  { to: 6, phien: 'C', nhipDo: 'D4', keHoach: 32, hienCo: 17, caoNgay: 15, choang: 4, ghiChu: '29.30.31.32. PC 19.20 xin phép về qu' }
+  { to: 1, phien: 'A', nhipDo: 'D4', keHoach: 41, hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 2, phien: 'A', nhipDo: 'D4', keHoach: 41, hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 3, phien: 'A', nhipDo: 'D4', keHoach: 41, hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 4, phien: 'A', nhipDo: 'D4', keHoach: 41, hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 5, phien: 'A', nhipDo: 'D4', keHoach: 41, hienCo: '', caoNgay: '', choang: '', ghiChu: '' },
+  { to: 6, phien: 'A', nhipDo: 'D4', keHoach: 32, hienCo: '', caoNgay: '', choang: '', ghiChu: '' }
 ];
 
 // Dữ liệu mặc định riêng cho Đội 03
@@ -92,6 +92,12 @@ class AppController {
       localStorage.removeItem('dnkc_offline_sync_queue');
       localStorage.removeItem('dnkc_audit_logs');
       localStorage.setItem('dnkc_reset_drafts_v32', '1');
+    }
+
+    // Xóa bản nháp tạm cũ để đồng bộ mẫu mặc định đầu ngày mới của Đội 01 & Đội 02 giống Đội 03
+    if (!localStorage.getItem('dnkc_reset_tapping_drafts_v66')) {
+      localStorage.removeItem('dnkc_daily_drafts');
+      localStorage.setItem('dnkc_reset_tapping_drafts_v66', '1');
     }
 
     this.currentUser = null;
@@ -578,10 +584,12 @@ class AppController {
     // Thêm hàng Tổ
     this.btnAddTeamRow.addEventListener('click', () => {
       const nextTo = this.tappingRows.length + 1;
+      const teamId = this.getActiveProductionTeamId();
+      const defaultNhipDo = ['Đội 01', 'Đội 02', 'Đội 03'].includes(teamId) ? 'D4' : 'D3';
       this.tappingRows.push({
         to: nextTo,
         phien: 'A',
-        nhipDo: 'D3',
+        nhipDo: defaultNhipDo,
         keHoach: '',
         hienCo: '',
         caoNgay: '',
@@ -1572,7 +1580,7 @@ class AppController {
         const idx = parseInt(e.target.getAttribute('data-idx'), 10);
         let val = e.target.value;
         if (['keHoach', 'hienCo', 'caoNgay', 'choang'].includes(field)) {
-          val = parseInt(val, 10) || 0;
+          val = val === '' ? '' : (parseInt(val, 10) || 0);
         }
         this.tappingRows[idx][field] = val;
         
