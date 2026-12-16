@@ -10,12 +10,12 @@ const appJs = fs.readFileSync('app.js', 'utf8');
 const swJs = fs.readFileSync('sw.js', 'utf8');
 
 // 1. Kiểm tra phiên bản chống cache
-if (!html.includes('app.js?v=66.0') || !html.includes('firebase-config.js?v=54.0')) {
-  console.error('FAIL: Script version query chưa được nâng lên v=66.0');
+if (!html.includes('app.js?v=67.0') || !html.includes('firebase-config.js?v=54.0')) {
+  console.error('FAIL: Script version query chưa được nâng lên v=67.0');
   process.exit(1);
 }
-if (!swJs.includes("CACHE_NAME = 'dnkc-vuon-cay-v89'")) {
-  console.error('FAIL: Service Worker CACHE_NAME chưa được nâng lên v89');
+if (!swJs.includes("CACHE_NAME = 'dnkc-vuon-cay-v90'")) {
+  console.error('FAIL: Service Worker CACHE_NAME chưa được nâng lên v90');
   process.exit(1);
 }
 const loginHtmlSection = html.split('id="screen-home"')[0] || html;
@@ -167,12 +167,12 @@ if (!html.includes('id="admin-switch-team-select"') || !appJs.includes('admin-sw
 }
 console.log('PASS 13: Phần "Vào biểu mẫu Đội" hỗ trợ chọn Đội 01 / Đội 02 / Đội 03 để xem đúng biểu mẫu đội đó.');
 
-// 14. Kiểm tra dữ liệu mặc định riêng cho Đội 01, Đội 02 & Đội 03 (chỉ giữ Kế hoạch & Nhịp độ D4, để trống Hiện Có, Cạo/Ngày, Choàng, Ghi Chú)
-if (!appJs.includes('DEFAULT_TAPPING_ROWS_DOI_01') || !appJs.includes('DEFAULT_TAPPING_ROWS_DOI_02') || !appJs.includes('DEFAULT_TAPPING_ROWS_DOI_03') || !appJs.includes('getDefaultTappingRows') || !appJs.includes("nhipDo: 'D4', keHoach: 38, hienCo: '', caoNgay: '', choang: '', ghiChu: ''") || !appJs.includes("nhipDo: 'D4', keHoach: 41, hienCo: '', caoNgay: '', choang: '', ghiChu: ''") || !appJs.includes("nhipDo: 'D4', keHoach: 32, hienCo: '', caoNgay: '', choang: '', ghiChu: ''") || !appJs.includes("nhipDo: 'D4', keHoach: 44, hienCo: '', caoNgay: '', choang: '', ghiChu: ''") || !appJs.includes("nhipDo: 'D4', keHoach: 45, hienCo: '', caoNgay: '', choang: '', ghiChu: ''")) {
+// 14. Kiểm tra dữ liệu mặc định riêng cho Đội 01, Đội 02 & Đội 03 (chỉ giữ Kế hoạch & Nhịp độ D4, để trống Hiện Có, Cạo/Ngày, Choàng, Ghi Chú và Công tác khác trống)
+if (!appJs.includes('DEFAULT_TAPPING_ROWS_DOI_01') || !appJs.includes('DEFAULT_TAPPING_ROWS_DOI_02') || !appJs.includes('DEFAULT_TAPPING_ROWS_DOI_03') || !appJs.includes('getDefaultTappingRows') || appJs.includes('DEFAULT_OTHER_TASKS_DOI_02') || !appJs.includes('const DEFAULT_OTHER_TASKS = [];') || !appJs.includes("nhipDo: 'D4', keHoach: 38, hienCo: '', caoNgay: '', choang: '', ghiChu: ''") || !appJs.includes("nhipDo: 'D4', keHoach: 41, hienCo: '', caoNgay: '', choang: '', ghiChu: ''") || !appJs.includes("nhipDo: 'D4', keHoach: 32, hienCo: '', caoNgay: '', choang: '', ghiChu: ''") || !appJs.includes("nhipDo: 'D4', keHoach: 44, hienCo: '', caoNgay: '', choang: '', ghiChu: ''") || !appJs.includes("nhipDo: 'D4', keHoach: 45, hienCo: '', caoNgay: '', choang: '', ghiChu: ''")) {
   console.error('FAIL: Chưa cấu hình đúng dữ liệu mặc định để trống cho Đội 01, Đội 02 và Đội 03');
   process.exit(1);
 }
-console.log('PASS 14: Đã cấu hình mặc định Đội 01 (38/37...), Đội 02 (41..32) và Đội 03 (44..45) đồng nhất để trống Hiện Có, Cạo/Ngày, Choàng, Ghi Chú với nhịp độ D4.');
+console.log('PASS 14: Đã cấu hình mặc định Đội 01, Đội 02 và Đội 03 đồng nhất để trống dữ liệu cạo mủ trong ngày và Công tác khác khi sang ngày mới.');
 
 // 15. Kiểm tra cú pháp JavaScript
 execSync('node -c app.js');

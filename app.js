@@ -42,16 +42,6 @@ const DEFAULT_TAPPING_ROWS_DOI_03 = [
 
 const DEFAULT_OTHER_TASKS = [];
 
-// Dữ liệu Công tác khác mặc định cố định riêng cho Đội 02
-const DEFAULT_OTHER_TASKS_DOI_02 = [
-  { noiDung: 'Phát chồi cỏ', diaDiem: '341', lucLuong: 'Xe ngoài' },
-  { noiDung: 'Phát chồi cỏ', diaDiem: '342.373', lucLuong: 'Phát tay 7 người' },
-  { noiDung: 'Thiết kế', diaDiem: '200.488', lucLuong: 'Công ngoài' },
-  { noiDung: 'Ủi PCC', diaDiem: '195.225', lucLuong: 'Mk 204' },
-  { noiDung: 'Chở đất', diaDiem: '342.314', lucLuong: 'Mk 202.203' },
-  { noiDung: 'Keo tăng nước cho bảo vệ', diaDiem: '195.252.288', lucLuong: 'MK 201' }
-];
-
 // Cấu hình tài khoản các đội và mật khẩu mặc định (123456)
 const DEFAULT_TEAM_ACCOUNTS = [
   { team: 'Đội 01', leader: 'Đội trưởng Đội 01', pin: '123456' },
@@ -94,10 +84,10 @@ class AppController {
       localStorage.setItem('dnkc_reset_drafts_v32', '1');
     }
 
-    // Xóa bản nháp tạm cũ để đồng bộ mẫu mặc định đầu ngày mới của Đội 01 & Đội 02 giống Đội 03
-    if (!localStorage.getItem('dnkc_reset_tapping_drafts_v66')) {
+    // Xóa bản nháp tạm cũ để đồng bộ mẫu mặc định đầu ngày mới (cạo mủ & công tác khác) trống cho cả 3 đội
+    if (!localStorage.getItem('dnkc_reset_tapping_drafts_v67')) {
       localStorage.removeItem('dnkc_daily_drafts');
-      localStorage.setItem('dnkc_reset_tapping_drafts_v66', '1');
+      localStorage.setItem('dnkc_reset_tapping_drafts_v67', '1');
     }
 
     this.currentUser = null;
@@ -138,9 +128,8 @@ class AppController {
     return JSON.parse(JSON.stringify(template));
   }
 
-  getDefaultOtherTasks(teamId) {
-    const template = teamId === 'Đội 02' ? DEFAULT_OTHER_TASKS_DOI_02 : DEFAULT_OTHER_TASKS;
-    return JSON.parse(JSON.stringify(template));
+  getDefaultOtherTasks() {
+    return JSON.parse(JSON.stringify(DEFAULT_OTHER_TASKS));
   }
 
   formatTeamDisplayName(teamId) {
