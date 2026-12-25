@@ -1458,8 +1458,8 @@
         if (this.showLotSubtotals) {
           rowsHtml += `
             <tr class="bg-slate-100/90 font-extrabold text-slate-800 border-b border-slate-300 text-center text-[11px]">
-              <td class="p-1.5 border-r border-slate-300 sticky left-0 bg-slate-100 z-10">${this.escapeHtml(curTeam)}</td>
-              <td colspan="3" class="p-1.5 border-r border-slate-300 text-left pl-2 text-emerald-900">TỔNG LÔ ${this.escapeHtml(curBaseLo)} (${lotSlice.length} thửa)</td>
+              <td class="p-1.5 border-r border-slate-300 sticky left-0 bg-slate-100 z-10 whitespace-nowrap">${this.escapeHtml(curTeam)}</td>
+              <td colspan="3" class="p-1.5 border-r border-slate-300 text-left pl-2 text-emerald-900 sticky left-[68px] bg-slate-100 z-10 whitespace-nowrap">TỔNG LÔ ${this.escapeHtml(curBaseLo)} (${lotSlice.length} thửa)</td>
               ${lotTotals.map(v => `<td class="p-1.5 border-r border-slate-300 text-right">${this.fmtNum(v)}</td>`).join('')}
               <td class="p-1.5"></td>
             </tr>
@@ -1588,8 +1588,8 @@
 
           rowsHtml += `
             <tr class="border-b border-slate-100 hover:bg-emerald-50/25 text-center">
-              <td class="p-1.5 border-r border-slate-200 font-semibold text-slate-600 sticky left-0 bg-white z-10">${this.escapeHtml(p.team)}</td>
-              <td class="p-1.5 border-r border-slate-200 font-extrabold text-slate-800 sticky left-[66px] bg-white z-10">${this.escapeHtml(p.lo)}</td>
+              <td class="p-1.5 border-r border-slate-200 font-semibold text-slate-600 sticky left-0 bg-white z-10 whitespace-nowrap">${this.escapeHtml(p.team)}</td>
+              <td class="p-1.5 border-r border-slate-200 font-extrabold text-slate-800 sticky left-[68px] bg-white z-10 whitespace-nowrap">${this.escapeHtml(p.lo)}</td>
               <td class="p-1.5 border-r border-slate-200 font-bold text-slate-700">${this.escapeHtml(p.thua)}</td>
               ${showStickyArea ? `<td class="p-1.5 border-r border-slate-200 text-right font-bold text-emerald-700 bg-emerald-50/30">${this.fmtNum(pArea)}</td>` : ''}
               ${cellsHtml}
@@ -1611,9 +1611,9 @@
 
         if (this.showLotSubtotals) {
           rowsHtml += `
-            <tr class="bg-slate-100 font-extrabold text-slate-800 border-b border-slate-300 text-[11px]">
-              <td class="p-1.5 border-r border-slate-300 text-center sticky left-0 bg-slate-100 z-10">${this.escapeHtml(curTeam)}</td>
-              <td colspan="2" class="p-1.5 border-r border-slate-300 text-left pl-2 text-emerald-900">TỔNG ${this.escapeHtml(curBaseLo)}</td>
+            <tr class="bg-slate-100/90 font-extrabold text-slate-800 border-b border-slate-300 text-[11px]">
+              <td class="p-1.5 border-r border-slate-300 text-center sticky left-0 bg-slate-100 z-10 whitespace-nowrap">${this.escapeHtml(curTeam)}</td>
+              <td colspan="2" class="p-1.5 border-r border-slate-300 text-left pl-2 text-emerald-900 sticky left-[68px] bg-slate-100 z-10 whitespace-nowrap">TỔNG LÔ ${this.escapeHtml(curBaseLo)} (${lotSlice.length} thửa)</td>
               ${showStickyArea ? `<td class="p-1.5 border-r border-slate-300 text-right">${this.fmtNum(lotDtTrong)}</td>` : ''}
               ${fields.map(f => {
                 if (f.type === 'num' || f.type === 'calc_empty') {
@@ -1632,9 +1632,9 @@
           <table class="w-full text-xs border-collapse">
             <thead class="sticky top-0 z-20">
               <tr class="bg-slate-800 text-white font-bold text-center">
-                <th rowspan="2" class="p-2 border-r border-slate-700 min-w-[66px] sticky left-0 bg-slate-800 z-30">Đội</th>
-                <th rowspan="2" class="p-2 border-r border-slate-700 min-w-[66px] sticky left-[66px] bg-slate-800 z-30">Lô</th>
-                <th rowspan="2" class="p-2 border-r border-slate-700 w-12">Thửa</th>
+                <th rowspan="2" class="p-2 border-r border-slate-700 min-w-[68px] sticky left-0 bg-slate-800 z-30">Đội</th>
+                <th rowspan="2" class="p-2 border-r border-slate-700 min-w-[78px] sticky left-[68px] bg-slate-800 z-30">Lô</th>
+                <th rowspan="2" class="p-2 border-r border-slate-700 min-w-[64px]">Thửa</th>
                 ${showStickyArea ? `<th rowspan="2" class="p-2 border-r border-slate-700 w-20 bg-emerald-900">DT trồng<br>(ha)</th>` : ''}
                 ${topGroups.map(tg => `<th colspan="${tg.span}" class="p-1.5 border-r border-b border-slate-700 bg-slate-900 text-emerald-300 text-[11px] uppercase">${this.escapeHtml(tg.title)}</th>`).join('')}
                 <th rowspan="2" class="p-2 w-16">Thao<br>tác</th>
@@ -1646,7 +1646,7 @@
             <tbody>${rowsHtml}</tbody>
             <tfoot class="sticky bottom-0 z-20">
               <tr class="bg-emerald-100 text-emerald-950 font-black border-t-2 border-emerald-700">
-                <td colspan="3" class="p-2 border-r border-slate-300 text-center uppercase">Tổng cộng</td>
+                <td colspan="3" class="p-2.5 border-r border-slate-300 text-center uppercase whitespace-nowrap">Tổng cộng (${filtered.length} thửa)</td>
                 ${showStickyArea ? `<td class="p-2 border-r border-slate-300 text-right">${this.fmtNum(grandDtTrong)}</td>` : ''}
                 ${fields.map(f => {
                   if (f.type === 'num' || f.type === 'calc_empty') {
@@ -2945,27 +2945,62 @@
         const grandTotals = {};
         PARCEL_FIELDS.forEach(f => { if (f.type === 'num' || f.type === 'calc_empty') grandTotals[f.key] = 0; });
 
-        parcels.forEach(p => {
-          setCell(wsSummer, pr, 1, p.team);
-          setCell(wsSummer, pr, 2, p.lo, { bold: true });
-          setCell(wsSummer, pr, 3, p.thua);
-          PARCEL_FIELDS.forEach((f, cIdx) => {
-            const val = this.getFieldValue(p, f);
-            if (f.type === 'num' || f.type === 'calc_empty') {
-              const n = parseFloat(val) || 0;
-              grandTotals[f.key] += n;
-              setCell(wsSummer, pr, 4 + cIdx, n !== 0 ? n : '', { align: 'right', numFmt: '0.##' });
-            } else if (f.type === 'calc_yield') {
-              setCell(wsSummer, pr, 4 + cIdx, val > 0 ? val : '', { align: 'right', bold: val > 0, numFmt: '0.##' });
-            } else if (f.type === 'date') {
-              setCell(wsSummer, pr, 4 + cIdx, this.fmtDateVN(val));
-            } else {
-              setCell(wsSummer, pr, 4 + cIdx, val || '', { align: 'left' });
-            }
+        let pIdx = 0;
+        while (pIdx < parcels.length) {
+          const curTeam = parcels[pIdx].team;
+          const curBaseLo = String(parcels[pIdx].lo || '').replace(/\s+Suối$/i, '').trim();
+          const lotSlice = [];
+          while (
+            pIdx < parcels.length &&
+            parcels[pIdx].team === curTeam &&
+            String(parcels[pIdx].lo || '').replace(/\s+Suối$/i, '').trim() === curBaseLo
+          ) {
+            lotSlice.push(parcels[pIdx]);
+            pIdx++;
+          }
+
+          const lotTotals = {};
+          PARCEL_FIELDS.forEach(f => { if (f.type === 'num' || f.type === 'calc_empty') lotTotals[f.key] = 0; });
+
+          lotSlice.forEach(p => {
+            setCell(wsSummer, pr, 1, p.team);
+            setCell(wsSummer, pr, 2, p.lo, { bold: true });
+            setCell(wsSummer, pr, 3, p.thua);
+            PARCEL_FIELDS.forEach((f, cIdx) => {
+              const val = this.getFieldValue(p, f);
+              if (f.type === 'num' || f.type === 'calc_empty') {
+                const n = parseFloat(val) || 0;
+                lotTotals[f.key] += n;
+                grandTotals[f.key] += n;
+                setCell(wsSummer, pr, 4 + cIdx, n !== 0 ? n : '', { align: 'right', numFmt: '0.##' });
+              } else if (f.type === 'calc_yield') {
+                setCell(wsSummer, pr, 4 + cIdx, val > 0 ? val : '', { align: 'right', bold: val > 0, numFmt: '0.##' });
+              } else if (f.type === 'date') {
+                setCell(wsSummer, pr, 4 + cIdx, this.fmtDateVN(val));
+              } else {
+                setCell(wsSummer, pr, 4 + cIdx, val || '', { align: 'left' });
+              }
+            });
+            wsSummer.getRow(pr).height = 19;
+            pr++;
           });
-          wsSummer.getRow(pr).height = 19;
-          pr++;
-        });
+
+          if (this.showLotSubtotals) {
+            setCell(wsSummer, pr, 1, curTeam, { bold: true, fill: 'FFF1F5F9' });
+            wsSummer.mergeCells(pr, 2, pr, 3);
+            setCell(wsSummer, pr, 2, `TỔNG LÔ ${curBaseLo} (${lotSlice.length} thửa)`, { bold: true, align: 'left', fill: 'FFF1F5F9' });
+            PARCEL_FIELDS.forEach((f, cIdx) => {
+              if (f.type === 'num' || f.type === 'calc_empty') {
+                const lv = Math.round(lotTotals[f.key] * 100) / 100;
+                setCell(wsSummer, pr, 4 + cIdx, lv !== 0 ? lv : '', { bold: true, align: 'right', fill: 'FFF1F5F9', numFmt: '#,##0.##' });
+              } else {
+                setCell(wsSummer, pr, 4 + cIdx, '', { fill: 'FFF1F5F9' });
+              }
+            });
+            wsSummer.getRow(pr).height = 20;
+            pr++;
+          }
+        }
 
         wsSummer.mergeCells(pr, 1, pr, 3);
         setCell(wsSummer, pr, 1, `Tổng cộng (${parcels.length} thửa)`, { bold: true, fill: 'FFECFDF5' });
