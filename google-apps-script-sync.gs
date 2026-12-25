@@ -164,6 +164,7 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('🌱 Đồng Bộ App DNKC')
     .addItem('⚡ Kích hoạt đồng bộ tự động (Chạy 1 lần)', 'caiDatTuDong1Lan')
+    .addItem('📥 Kéo Thu Hoạch Chuyến Xe từ App về Sheet', 'keoThuHoachTuAppVeSheet')
     .addItem('📤 Đẩy toàn bộ 394 thửa sang App ngay', 'dayToanBoSheetSangApp')
     .addToUi();
 }
@@ -385,4 +386,117 @@ function dayToanBoSheetSangApp() {
   });
 
   SpreadsheetApp.getUi().alert('Đã đẩy toàn bộ ' + snapshot.length + ' thửa sang hộp đối soát trên Web App DNKC!\nMở App để xem bảng so sánh và duyệt cập nhật.');
+}
+
+function giaiMaFirestoreValue(v) {
+  if (!v) return '';
+  if ('stringValue' in v) return v.stringValue;
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('doubleValue' in v) return Number(v.doubleValue);
+  if ('booleanValue' in v) return v.booleanValue;
+  if ('nullValue' in v) return '';
+  if ('mapValue' in v) {
+    const out = {};
+    const fields = v.mapValue.fields || {};
+    Object.keys(fields).forEach(k => { out[k] = giaiMaFirestoreValue(fields[k]); });
+    return out;
+  }
+  if ('arrayValue' in v) {
+    return (v.arrayValue.values || []).map(giaiMaFirestoreValue);
+  }
+  return '';
+}
+
+/**
+ * Kéo dữ liệu "Thu Hoạch Chuyến Xe" từ Web App (Firestore cassava_harvest_2026/v2_main),
+ * tổng hợp chính xác theo (Đội, Lô, Thửa) và ghi vào cột DD (Sản lượng) & DE (Ngày thu hoạch)
+ * của sheet "Chi tiết Vụ Hè thu" (giữ nguyên 100% công thức cột DF Năng suất).
+ */
+function keoThuHoachTuAppVeSheet() {
+  const ss = SpreadsheetApp.getActive();
+  const sheet = ss.getSheets().find(s => DNKC_TARGET_SHEET_REGEX.test(s.getName()));
+  if (!sheet) {
+    Logger.log('ERROR: Không tìm thấy sheet Chi tiết Vụ Hè thu');
+    return 'ERROR: Không tìm thấy sheet Chi tiết Vụ Hè thu';
+  }
+
+  const docUrl = 'https://firestore.googleapis.com/v1/projects/' + DNKC_FIREBASE_PROJECT_ID +
+    '/databases/(default)/documents/cassava_harvest_2026/v2_main';
+  const resp = UrlFetchApp.fetch(docUrl, { method: 'get', muteHttpExceptions: true });
+  if (resp.getResponseCode() !== 200) {
+    const errMsg = 'ERROR: Không đọc được dữ liệu Thu Hoạch Chuyến Xe (HTTP ' + resp.getResponseCode() + ')';
+    Logger.log(errMsg);
+    return errMsg;
+  }
+
+  const docJson = JSON.parse(resp.getContentText());
+  const rows = giaiMaFirestoreValue(docJson && docJson.fields && docJson.fields.rows) || [];
+
+  // Tổng hợp theo (Đội, Lô, Thửa)
+  const groupMap = {};
+  rows.forEach(r => {
+    const team = chuanHoaTenDoi(r.team);
+    const lo = String(r.lo || '').trim();
+    const thua = String(r.thua || '').trim();
+    const sl = parseFloat(String(r.sanLuong || '').replace(/,/g, '')) || 0;
+    const dt = String(r.ngayThuHoach || '').trim();
+    if (!team || !lo) return;
+    const key = team + '||' + lo + '||' + thua;
+    if (!groupMap[key]) {
+      groupMap[key] = { team: team, lo: lo, thua: thua, trips: 0, totalSL: 0, minDate: '', maxDate: '', matched: false };
+    }
+    const g = groupMap[key];
+    g.trips += 1;
+    g.totalSL = Math.round((g.totalSL + sl) * 100) / 100;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dt)) {
+      if (!g.minDate || dt < g.minDate) g.minDate = dt;
+      if (!g.maxDate || dt > g.maxDate) g.maxDate = dt;
+    }
+  });
+
+  const lastRow = sheet.getLastRow();
+  const idCols = sheet.getRange(4, 1, lastRow - 3, 3).getDisplayValues();
+  let updatedCount = 0;
+  let totalPushedSL = 0;
+  const details = [];
+
+  for (let i = 0; i < idCols.length; i++) {
+    const r = i + 4;
+    const team = chuanHoaTenDoi(idCols[i][0]);
+    const lo = String(idCols[i][1] || '').trim();
+    const thua = String(idCols[i][2] || '').trim();
+    if (!team || !lo || /^TỔNG/i.test(lo) || /cộng/i.test(lo)) continue;
+    const key = team + '||' + lo + '||' + thua;
+    const g = groupMap[key];
+    if (!g) continue;
+
+    g.matched = true;
+    // Ghi cột DD (108): Sản lượng thu hoạch (Tấn)
+    const cellDD = sheet.getRange(r, 108);
+    cellDD.setValue(g.totalSL);
+    cellDD.setNumberFormat('#,##0.00');
+
+    // Ghi cột DE (109): Ngày thu hoạch (định dạng Date chuẩn dd/MM/yyyy để SUMIFS nhận chính xác)
+    if (g.minDate) {
+      const parts = g.minDate.split('-');
+      const dObj = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+      const cellDE = sheet.getRange(r, 109);
+      cellDE.setValue(dObj);
+      cellDE.setNumberFormat('dd/MM/yyyy');
+    }
+
+    updatedCount++;
+    totalPushedSL = Math.round((totalPushedSL + g.totalSL) * 100) / 100;
+    details.push('Row ' + r + ': ' + team + ' | Lô ' + lo + ' | Thửa ' + thua + ' | ' + g.trips + ' chuyến | SL=' + g.totalSL + ' T | Ngày=' + (g.minDate || ''));
+  }
+
+  SpreadsheetApp.flush();
+  const unmatched = Object.keys(groupMap).filter(k => !groupMap[k].matched);
+  const summary = 'HOÀN TẤT: Đã cập nhật ' + updatedCount + '/' + Object.keys(groupMap).length +
+    ' thửa (Tổng ' + rows.length + ' chuyến = ' + totalPushedSL + ' Tấn, chưa khớp: ' + unmatched.length + ')';
+  Logger.log(summary);
+  details.forEach(d => Logger.log('  ' + d));
+  if (unmatched.length > 0) Logger.log('UNMATCHED: ' + unmatched.join(', '));
+  try { ss.toast(summary, '🌱 Đồng Bộ Thu Hoạch Mì DNKC', 8); } catch (e) {}
+  return summary;
 }
