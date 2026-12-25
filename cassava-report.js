@@ -5,7 +5,8 @@
   const HARVEST_STORAGE_KEY = 'dnkc_cassava_2026_v2';
   const PARCELS_STORAGE_KEY = 'dnkc_cassava_summer_parcels_v1';
   const ACCEPTANCE_STORAGE_KEY = 'dnkc_cassava_acceptance_cfg_v1';
-  const CHANGES_STORAGE_KEY = 'dnkc_cassava_change_logs_v1';
+  const CHANGES_STORAGE_KEY = 'dnkc_cassava_change_logs_v2';
+  const LEGACY_CHANGES_STORAGE_KEY = 'dnkc_cassava_change_logs_v1';
   const GSHEET_URL_KEY = 'dnkc_cassava_gsheet_url';
   const APPLIED_GSHEET_EVENTS_KEY = 'dnkc_cassava_applied_gsheet_evts_v1';
   const AUTO_POLL_GSHEET_KEY = 'dnkc_cassava_auto_poll_gsheet_v1';
@@ -525,14 +526,16 @@
 
     loadChangeLogs() {
       try {
+        localStorage.removeItem(LEGACY_CHANGES_STORAGE_KEY);
         const raw = localStorage.getItem(CHANGES_STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          if (Array.isArray(parsed)) {
+            return parsed.filter(l => !String(l && l.id || '').startsWith('CHG_SEED_'));
+          }
         }
       } catch (e) {}
-      const seed = Array.isArray(window.CASSAVA_CHANGE_LOGS_SEED) ? window.CASSAVA_CHANGE_LOGS_SEED : [];
-      return JSON.parse(JSON.stringify(seed));
+      return [];
     }
 
     saveChangeLogsLocal() {
@@ -660,8 +663,9 @@
           changed = true;
         }
 
-        if (docChg && docChg.exists && Array.isArray(docChg.data().logs) && docChg.data().logs.length > 0) {
-          this.changeLogs = docChg.data().logs;
+        if (docChg && docChg.exists && Array.isArray(docChg.data().logs)) {
+          const cleanCloudLogs = docChg.data().logs.filter(l => !String(l && l.id || '').startsWith('CHG_SEED_'));
+          this.changeLogs = cleanCloudLogs;
           this.saveChangeLogsLocal();
           changed = true;
         }
@@ -2146,6 +2150,13 @@
               <span class="bg-emerald-100 text-emerald-800 font-extrabold px-3 py-1.5 rounded-lg">
                 Tổng biến động: ${logs.length} ô
               </span>
+              ${(!readOnly && logs.length > 0) ? `
+                <button type="button" data-cassava-action="clear-change-logs"
+                  class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 transition cursor-pointer">
+                  <i class="fa-solid fa-trash-can"></i>
+                  <span>Xóa trống lịch sử</span>
+                </button>
+              ` : ''}
               <div class="relative w-64 max-w-full">
                 <i class="fa-solid fa-magnifying-glass text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
                 <input type="text" data-cassava-role="change-search" value="${this.escapeHtml(this.changeSearch)}"
@@ -3205,9 +3216,9 @@
           fileInp.value = '';
           fileInp.click();
         } else if (act === 'reset-seed') {
-          if (!confirm('Khôi phục dữ liệu 394 thửa Vụ Hè Thu và Lịch sử biến động về mốc chuẩn từ Google Sheet?')) return;
+          if (!confirm('Khôi phục dữ liệu 394 thửa Vụ Hè Thu về mốc chuẩn từ Google Sheet (và làm trống lịch sử thay đổi)?')) return;
           this.parcels = JSON.parse(JSON.stringify(window.CASSAVA_SUMMER_PARCELS_SEED || []));
-          this.changeLogs = JSON.parse(JSON.stringify(window.CASSAVA_CHANGE_LOGS_SEED || []));
+          this.changeLogs = [];
           this.recentCellHighlights.clear();
           this.recentParcelHighlights.clear();
           await this.syncParcelsToCloud();
@@ -3326,13 +3337,10 @@
             return await this.openDiffReviewModal(diffReport, canViewAll, userTeam);
           }
 
-          // Chế độ nạp trực tiếp (dùng cho test tự động / batch) — vẫn ghi vết đầy đủ các ô thay đổi
+          // Chế độ nạp trực tiếp (dùng cho test tự động / batch) — chỉ ghi vết các ô thực sự có thay đổi mới
           if (diffReport.totalChanges > 0) {
             const allSafeAndOverwriteIds = new Set(diffReport.cellDiffs.map(d => d.id));
             await this.applyApprovedDiffs(diffReport, allSafeAndOverwriteIds, true, canViewAll, userTeam);
-          } else if (sheetLogs.length > 0 && canViewAll && this.changeLogs.length === 0) {
-            this.changeLogs = sheetLogs;
-            await this.syncParcelsToCloud(null);
           }
           this.activeMainTab = 'summer';
           this.refreshAllMounted();
@@ -3713,6 +3721,24 @@
       });
 
       // Các sự kiện trên Tab 4 (Theo dõi thay đổi)
+      const btnClearLogs = container.querySelector('[data-cassava-action="clear-change-logs"]');
+      if (btnClearLogs) {
+        btnClearLogs.addEventListener('click', async () => {
+          const scopeLabel = teamScope === 'ALL' ? 'toàn bộ 3 Đội' : formatTeamLabel(teamScope);
+          if (!confirm(`Xóa trống toàn bộ danh sách Theo Dõi Thay Đổi của ${scopeLabel}?`)) return;
+          if (teamScope === 'ALL') {
+            this.changeLogs = [];
+            this.recentCellHighlights.clear();
+            this.recentParcelHighlights.clear();
+          } else {
+            this.changeLogs = this.changeLogs.filter(l => l.team !== teamScope);
+          }
+          await this.syncParcelsToCloud(teamScope === 'ALL' ? null : teamScope);
+          this.refreshAllMounted();
+          this.notify('Đã xóa trống danh sách Theo Dõi Thay Đổi!', 'info');
+        });
+      }
+
       const cSearch = container.querySelector('[data-cassava-role="change-search"]');
       if (cSearch) {
         cSearch.addEventListener('change', () => {
