@@ -10,12 +10,12 @@ const appJs = fs.readFileSync('app.js', 'utf8');
 const swJs = fs.readFileSync('sw.js', 'utf8');
 
 // 1. Kiểm tra phiên bản chống cache
-if (!html.includes('app.js?v=70.0') || !html.includes('rain-report.js?v=2.1') || !html.includes('cassava-seed-data.js?v=1.1') || !html.includes('cassava-report.js?v=3.4') || !html.includes('transport-report.js?v=1.9') || !html.includes('firebase-config.js?v=54.0')) {
-  console.error('FAIL: Script version query chưa được nâng lên v=70.0 / cassava-seed 1.1 / cassava 3.4 / transport 1.9');
+if (!html.includes('app.js?v=70.0') || !html.includes('rain-report.js?v=2.1') || !html.includes('cassava-seed-data.js?v=1.2') || !html.includes('cassava-report.js?v=3.5') || !html.includes('transport-report.js?v=1.9') || !html.includes('firebase-config.js?v=54.0')) {
+  console.error('FAIL: Script version query chưa được nâng lên v=70.0 / cassava-seed 1.2 / cassava 3.5 / transport 1.9');
   process.exit(1);
 }
-if (!swJs.includes("CACHE_NAME = 'dnkc-vuon-cay-v98'") || !swJs.includes("'./cassava-seed-data.js'")) {
-  console.error('FAIL: Service Worker CACHE_NAME chưa được nâng lên v98 hoặc thiếu cassava-seed-data.js');
+if (!swJs.includes("CACHE_NAME = 'dnkc-vuon-cay-v99'") || !swJs.includes("'./cassava-seed-data.js'")) {
+  console.error('FAIL: Service Worker CACHE_NAME chưa được nâng lên v99 hoặc thiếu cassava-seed-data.js');
   process.exit(1);
 }
 const loginHtmlSection = html.split('id="screen-home"')[0] || html;

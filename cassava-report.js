@@ -3,8 +3,10 @@
 // (3) Thu Hoạch Theo Chuyến Xe, (4) Theo Dõi Thay Đổi (Đối soát biến động)
 (function () {
   const HARVEST_STORAGE_KEY = 'dnkc_cassava_2026_v2';
-  const PARCELS_STORAGE_KEY = 'dnkc_cassava_summer_parcels_v1';
-  const ACCEPTANCE_STORAGE_KEY = 'dnkc_cassava_acceptance_cfg_v1';
+  const PARCELS_STORAGE_KEY = 'dnkc_cassava_summer_parcels_v2';
+  const LEGACY_PARCELS_STORAGE_KEY = 'dnkc_cassava_summer_parcels_v1';
+  const ACCEPTANCE_STORAGE_KEY = 'dnkc_cassava_acceptance_cfg_v2';
+  const LEGACY_ACCEPTANCE_STORAGE_KEY = 'dnkc_cassava_acceptance_cfg_v1';
   const CHANGES_STORAGE_KEY = 'dnkc_cassava_change_logs_v2';
   const LEGACY_CHANGES_STORAGE_KEY = 'dnkc_cassava_change_logs_v1';
   const GSHEET_URL_KEY = 'dnkc_cassava_gsheet_url';
@@ -260,13 +262,13 @@
 
   function getDefaultAcceptanceConfig() {
     return {
-      cumStart: '2026-03-01',
+      cumStart: '2025-10-01',
       cumEnd: '2026-10-31',
       periodStart: '2026-11-01',
-      periodEnd: '2026-12-30',
+      periodEnd: '2026-12-31',
       reportMonthLabel: '11 - 12',
       onlyActive: false,
-      includeUndatedInCum: false,
+      includeUndatedInCum: true,
       overrides: {}, // key: `${teamScope}__${code}` => { khNam, khThang, dinhMuc, nhienLieu, ghiChu }
       signers: {
         doiTruong: '',
@@ -293,6 +295,7 @@
       this.parcels = this.loadParcels();
       this.acceptanceCfg = this.loadAcceptanceCfg();
       this.changeLogs = this.loadChangeLogs();
+      this.syncHarvestTripsToParcels();
       this.gsheetUrl = localStorage.getItem(GSHEET_URL_KEY) || window.CASSAVA_DEFAULT_GSHEET_URL || 'https://docs.google.com/spreadsheets/d/1HlXpaIAE4QJ17EGI3kMSdYI5P8LxO2D3cQiC67Pk0nc/edit?gid=81708809#gid=81708809';
 
       // Trạng thái Đồng bộ Thông minh, Hộp chờ đối soát Google Sheet & Đánh dấu vị trí ô mới
@@ -491,6 +494,7 @@
 
     loadParcels() {
       try {
+        localStorage.removeItem(LEGACY_PARCELS_STORAGE_KEY);
         const raw = localStorage.getItem(PARCELS_STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
@@ -510,6 +514,7 @@
     loadAcceptanceCfg() {
       const def = getDefaultAcceptanceConfig();
       try {
+        localStorage.removeItem(LEGACY_ACCEPTANCE_STORAGE_KEY);
         const raw = localStorage.getItem(ACCEPTANCE_STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
@@ -563,8 +568,49 @@
       return clean;
     }
 
+    // Tự động đồng bộ 100% số liệu Thu Hoạch Chuyến Xe (Tab 3) -> Chi Tiết Vụ Hè Thu (Tab 2) & Tổng Quan/Nghiệm Thu (Tab 1)
+    syncHarvestTripsToParcels() {
+      if (!Array.isArray(this.rows) || this.rows.length === 0 || !Array.isArray(this.parcels) || this.parcels.length === 0) {
+        return false;
+      }
+      const groupMap = new Map();
+      this.rows.forEach(r => {
+        const team = this.normalizeTeamName(r.team, '');
+        const lo = String(r.lo || '').trim();
+        const thua = String(r.thua || '').trim();
+        const sl = parseFloat(String(r.sanLuong || '').replace(/,/g, '')) || 0;
+        const dt = this.normalizeDateValue(r.ngayThuHoach);
+        if (!team || !lo) return;
+        const key = this.parcelKey(team, lo, thua);
+        if (!groupMap.has(key)) groupMap.set(key, { totalSL: 0, minDate: '' });
+        const g = groupMap.get(key);
+        g.totalSL = Math.round((g.totalSL + sl) * 100) / 100;
+        if (dt && (!g.minDate || dt < g.minDate)) g.minDate = dt;
+      });
+
+      let modified = false;
+      this.parcels.forEach(p => {
+        const key = this.parcelKey(p.team, p.lo, p.thua);
+        const g = groupMap.get(key);
+        if (!g) return;
+        const curSL = parseFloat(p.thuHoachSL) || 0;
+        if (Math.abs(curSL - g.totalSL) > 1e-6) {
+          p.thuHoachSL = g.totalSL;
+          modified = true;
+        }
+        if (g.minDate && p.thuHoach_d !== g.minDate) {
+          p.thuHoach_d = g.minDate;
+          modified = true;
+        }
+      });
+
+      if (modified) this.saveParcelsLocal();
+      return modified;
+    }
+
     async syncToCloud() {
       this.saveRowsLocal();
+      const parcelsChanged = this.syncHarvestTripsToParcels();
       if (window.syncManager && window.syncManager.isOnline && window.syncManager.isInitialized && window.syncManager.db) {
         try {
           await window.syncManager.withTimeout(
@@ -577,6 +623,9 @@
         } catch (e) {
           console.warn('Chưa đồng bộ được Thu Hoạch Mì lên Firebase:', e);
         }
+      }
+      if (parcelsChanged) {
+        await this.syncParcelsToCloud();
       }
     }
 
@@ -673,6 +722,10 @@
           const cleanCloudLogs = docChg.data().logs.filter(l => !String(l && l.id || '').startsWith('CHG_SEED_'));
           this.changeLogs = cleanCloudLogs;
           this.saveChangeLogsLocal();
+          changed = true;
+        }
+
+        if (this.syncHarvestTripsToParcels()) {
           changed = true;
         }
 
@@ -897,11 +950,13 @@
             totalAllTime += val;
             const dt = p[child.dateKey] || '';
             if (dt) {
-              if ((!cfg.cumStart || dt >= cfg.cumStart) && (!cfg.cumEnd || dt <= cfg.cumEnd)) {
-                cumQty += val;
-              }
-              if ((!cfg.periodStart || dt >= cfg.periodStart) && (!cfg.periodEnd || dt <= cfg.periodEnd)) {
+              const inPeriod = (!cfg.periodStart || dt >= cfg.periodStart) && (!cfg.periodEnd || dt <= cfg.periodEnd);
+              const inCum = (!cfg.cumStart || dt >= cfg.cumStart) && (!cfg.cumEnd || dt <= cfg.cumEnd);
+              // Ưu tiên tính vào Thực hiện trong kỳ để tuyệt đối không bị cộng trùng 2 lần vào cả Lũy kế lẫn Kỳ
+              if (inPeriod) {
                 periodQty += val;
+              } else if (inCum) {
+                cumQty += val;
               }
             } else if (cfg.includeUndatedInCum) {
               cumQty += val;
@@ -964,12 +1019,18 @@
         };
       });
 
+      // Tách rõ đơn vị Ha (hạng mục 1..12) và Tấn (hạng mục 13 Thu hoạch mì) để không cộng gộp sai đơn vị
+      const haGroups = groups.filter(g => g.parentRow.unit !== 'Tấn');
+      const tonGroups = groups.filter(g => g.parentRow.unit === 'Tấn');
       const grandTotal = {
-        khNam: Math.round(groups.reduce((s, g) => s + g.parentRow.khNam, 0) * 100) / 100,
-        cumQty: Math.round(groups.reduce((s, g) => s + g.parentRow.cumQty, 0) * 100) / 100,
-        totalAllTime: Math.round(groups.reduce((s, g) => s + g.parentRow.totalAllTime, 0) * 100) / 100,
-        khThang: Math.round(groups.reduce((s, g) => s + g.parentRow.khThang, 0) * 100) / 100,
-        periodQty: Math.round(groups.reduce((s, g) => s + g.parentRow.periodQty, 0) * 100) / 100,
+        khNam: Math.round(haGroups.reduce((s, g) => s + g.parentRow.khNam, 0) * 100) / 100,
+        cumQty: Math.round(haGroups.reduce((s, g) => s + g.parentRow.cumQty, 0) * 100) / 100,
+        totalAllTime: Math.round(haGroups.reduce((s, g) => s + g.parentRow.totalAllTime, 0) * 100) / 100,
+        khThang: Math.round(haGroups.reduce((s, g) => s + g.parentRow.khThang, 0) * 100) / 100,
+        periodQty: Math.round(haGroups.reduce((s, g) => s + g.parentRow.periodQty, 0) * 100) / 100,
+        harvestCumTons: Math.round(tonGroups.reduce((s, g) => s + g.parentRow.cumQty, 0) * 100) / 100,
+        harvestPeriodTons: Math.round(tonGroups.reduce((s, g) => s + g.parentRow.periodQty, 0) * 100) / 100,
+        harvestTotalTons: Math.round(tonGroups.reduce((s, g) => s + g.parentRow.totalAllTime, 0) * 100) / 100,
         thanhTien: Math.round(groups.reduce((s, g) => s + g.parentRow.thanhTien, 0)),
         nhienLieu: Math.round(groups.reduce((s, g) => s + g.parentRow.nhienLieu, 0) * 100) / 100
       };
@@ -1254,7 +1315,7 @@
               </div>
               <div class="text-2xl font-black text-sky-700 mt-1">${this.fmtInt(acc.grandTotal.thanhTien)} <span class="text-xs font-bold text-slate-500">Riel</span></div>
               <div class="text-[11px] text-slate-500 mt-1 font-medium">
-                Khối lượng kỳ: <b class="text-slate-800">${this.fmtNum(acc.grandTotal.periodQty)}</b> (${this.fmtDateVN(cfg.periodStart)} → ${this.fmtDateVN(cfg.periodEnd)})
+                Khối lượng kỳ: <b class="text-slate-800">${this.fmtNum(acc.grandTotal.periodQty)} ha</b>${acc.grandTotal.harvestPeriodTons > 0 ? ` • <b class="text-amber-700">${this.fmtNum(acc.grandTotal.harvestPeriodTons)} tấn mì</b>` : ''} (${this.fmtDateVN(cfg.periodStart)} → ${this.fmtDateVN(cfg.periodEnd)})
               </div>
             </div>
 
@@ -1499,7 +1560,7 @@
                 </tbody>
                 <tfoot>
                   <tr class="bg-emerald-100 text-emerald-950 font-black border-t-2 border-emerald-700 text-center">
-                    <td colspan="3" class="p-2.5 border-r border-slate-300 uppercase">Tổng cộng</td>
+                    <td colspan="3" class="p-2.5 border-r border-slate-300 uppercase">Tổng cộng (Ha)</td>
                     <td class="p-2.5 border-r border-slate-300 text-right">${this.fmtNum(acc.grandTotal.khNam)}</td>
                     <td class="p-2.5 border-r border-slate-300 text-right">${this.fmtNum(acc.grandTotal.cumQty)}</td>
                     <td class="p-2.5 border-r border-slate-300 text-right">${this.fmtNum(acc.grandTotal.khThang)}</td>
@@ -3592,7 +3653,7 @@
           if (m > 1) {
             const prevM = m - 1;
             const prevLast = new Date(2026, prevM, 0).getDate();
-            this.acceptanceCfg.cumStart = '2026-01-01';
+            this.acceptanceCfg.cumStart = '2025-10-01';
             this.acceptanceCfg.cumEnd = `2026-${String(prevM).padStart(2, '0')}-${String(prevLast).padStart(2, '0')}`;
           }
           this.acceptanceCfg.reportMonthLabel = String(m);
