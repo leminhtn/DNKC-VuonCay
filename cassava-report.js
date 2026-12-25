@@ -7,6 +7,9 @@
   const ACCEPTANCE_STORAGE_KEY = 'dnkc_cassava_acceptance_cfg_v1';
   const CHANGES_STORAGE_KEY = 'dnkc_cassava_change_logs_v1';
   const GSHEET_URL_KEY = 'dnkc_cassava_gsheet_url';
+  const APPLIED_GSHEET_EVENTS_KEY = 'dnkc_cassava_applied_gsheet_evts_v1';
+  const AUTO_POLL_GSHEET_KEY = 'dnkc_cassava_auto_poll_gsheet_v1';
+  const LAST_SYNCED_SNAPSHOT_TS_KEY = 'dnkc_cassava_last_snapshot_ts_v1';
   const TEAMS = ['Đội 01', 'Đội 02', 'Đội 03'];
 
   function formatTeamLabel(team) {
@@ -285,6 +288,18 @@
       this.changeLogs = this.loadChangeLogs();
       this.gsheetUrl = localStorage.getItem(GSHEET_URL_KEY) || window.CASSAVA_DEFAULT_GSHEET_URL || 'https://docs.google.com/spreadsheets/d/1HlXpaIAE4QJ17EGI3kMSdYI5P8LxO2D3cQiC67Pk0nc/edit?gid=81708809#gid=81708809';
 
+      // Trạng thái Đồng bộ Thông minh, Hộp chờ đối soát Google Sheet & Đánh dấu vị trí ô mới
+      this.appliedGsheetEventIds = this.loadAppliedGsheetEventIds();
+      this.pendingLiveEvents = [];
+      this.pendingFullSnapshot = null;
+      this.recentCellHighlights = new Map(); // key: `${team}||${lo}||${thua}||${fieldKey}` => { user, changedAt, oldVal, newVal }
+      this.recentParcelHighlights = new Map(); // key: `${team}||${lo}||${thua}` => count
+      this.focusedCellTarget = null; // { team, lo, thua, fieldKey }
+      this.autoPollUrlEnabled = localStorage.getItem(AUTO_POLL_GSHEET_KEY) === '1';
+      this._autoPollTimer = null;
+      this._liveInboxUnsub = null;
+      this._fullSnapshotUnsub = null;
+
       this.filterTeam = 'ALL';
       this.imageMode = 'detail';
       this.mountedContainers = new Map();
@@ -294,9 +309,159 @@
         window.syncManager.subscribe((type) => {
           if (type === 'firebase_initialized') {
             this.loadFromCloudIfNeeded();
+            this.startRealtimeGsheetInboxListener();
           }
         });
       }
+      if (this.autoPollUrlEnabled) {
+        this.startAutoUrlPolling();
+      }
+    }
+
+    loadAppliedGsheetEventIds() {
+      try {
+        const raw = localStorage.getItem(APPLIED_GSHEET_EVENTS_KEY);
+        if (raw) {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr)) return new Set(arr);
+        }
+      } catch (e) {}
+      return new Set();
+    }
+
+    saveAppliedGsheetEventIds() {
+      try {
+        const arr = Array.from(this.appliedGsheetEventIds).slice(-600);
+        localStorage.setItem(APPLIED_GSHEET_EVENTS_KEY, JSON.stringify(arr));
+      } catch (e) {}
+    }
+
+    parcelKey(team, lo, thua) {
+      return `${String(team || '').trim()}||${String(lo || '').trim()}||${String(thua || '').trim()}`;
+    }
+
+    markCellRecentlyUpdated(team, lo, thua, fieldKey, meta = {}) {
+      const pKey = this.parcelKey(team, lo, thua);
+      const cKey = `${pKey}||${fieldKey}`;
+      this.recentCellHighlights.set(cKey, {
+        user: meta.user || '',
+        changedAt: meta.changedAt || this.nowDateTimeVN(),
+        oldVal: meta.oldVal ?? '',
+        newVal: meta.newVal ?? ''
+      });
+      this.recentParcelHighlights.set(pKey, (this.recentParcelHighlights.get(pKey) || 0) + 1);
+    }
+
+    // Lắng nghe Realtime (0 giây độ trễ) từ cầu nối Google Apps Script đẩy lên Firestore
+    startRealtimeGsheetInboxListener() {
+      if (this._liveInboxUnsub) return;
+      if (!window.syncManager || !window.syncManager.isInitialized || !window.syncManager.db) return;
+      const col = window.syncManager.db.collection('cassava_harvest_2026');
+      if (typeof col.doc('gsheet_live_inbox').onSnapshot !== 'function') return;
+
+      try {
+        this._liveInboxUnsub = col.doc('gsheet_live_inbox').onSnapshot((docSnap) => {
+          if (!docSnap || !docSnap.exists) return;
+          const data = docSnap.data() || {};
+          let events = [];
+          if (typeof data.eventsJson === 'string' && data.eventsJson) {
+            try { events = JSON.parse(data.eventsJson); } catch (e) {}
+          } else if (Array.isArray(data.events)) {
+            events = data.events;
+          }
+          if (!Array.isArray(events)) return;
+
+          // Chỉ giữ lại các sự kiện chưa từng duyệt/bỏ qua và thực sự khác với giá trị hiện tại trên App
+          const fresh = events.filter(ev => {
+            if (!ev || !ev.id || this.appliedGsheetEventIds.has(ev.id)) return false;
+            const matched = this.parcels.find(p =>
+              p.team === ev.team &&
+              String(p.lo).trim() === String(ev.lo).trim() &&
+              String(p.thua).trim() === String(ev.thua).trim()
+            );
+            if (!matched) return true;
+            const curVal = matched[ev.fieldKey] === undefined || matched[ev.fieldKey] === null ? '' : String(matched[ev.fieldKey]);
+            const nextVal = ev.newVal === undefined || ev.newVal === null ? '' : String(ev.newVal);
+            return curVal !== nextVal;
+          });
+
+          const prevLen = this.pendingLiveEvents.length;
+          this.pendingLiveEvents = fresh;
+          if (fresh.length !== prevLen) {
+            this.refreshAllMounted();
+            if (fresh.length > prevLen && fresh[0]) {
+              this.notify(`Google Sheet vừa có ${fresh.length} cập nhật mới từ ${fresh[0].user || 'Google Sheet'}! Bấm thanh thông báo để kiểm tra & duyệt.`, 'info');
+            }
+          }
+        }, () => {});
+
+        this._fullSnapshotUnsub = col.doc('gsheet_full_snapshot').onSnapshot((docSnap) => {
+          if (!docSnap || !docSnap.exists) return;
+          const data = docSnap.data() || {};
+          const pushedAt = String(data.pushedAt || '');
+          const lastSeen = localStorage.getItem(LAST_SYNCED_SNAPSHOT_TS_KEY) || '';
+          if (!pushedAt || pushedAt <= lastSeen || !data.parcelsJson) return;
+          try {
+            const incomingParcels = JSON.parse(data.parcelsJson);
+            if (Array.isArray(incomingParcels) && incomingParcels.length > 0) {
+              const diffs = this.computeParcelsDiff(incomingParcels, true, 'ADMIN', data.pushedBy || 'Google Sheet');
+              if (diffs.totalChanges > 0) {
+                this.pendingFullSnapshot = {
+                  incomingParcels,
+                  pushedBy: data.pushedBy || 'Google Sheet',
+                  pushedAt
+                };
+                this.refreshAllMounted();
+                this.notify(`Phát hiện bản đẩy toàn bộ (${diffs.totalChanges} ô thay đổi) từ ${data.pushedBy || 'Google Sheet'}!`, 'info');
+              } else {
+                localStorage.setItem(LAST_SYNCED_SNAPSHOT_TS_KEY, pushedAt);
+              }
+            }
+          } catch (e) {}
+        }, () => {});
+      } catch (err) {
+        console.warn('Không thể mở kênh Realtime Inbox Google Sheet:', err);
+      }
+    }
+
+    startAutoUrlPolling() {
+      this.stopAutoUrlPolling();
+      if (!this.autoPollUrlEnabled) return;
+      // Kiểm tra ngầm mỗi 3 phút khi bật chế độ Tự động kiểm tra Link công khai
+      this._autoPollTimer = setInterval(() => {
+        this.silentCheckPublicGsheetDiff();
+      }, 180000);
+    }
+
+    stopAutoUrlPolling() {
+      if (this._autoPollTimer) {
+        clearInterval(this._autoPollTimer);
+        this._autoPollTimer = null;
+      }
+    }
+
+    async silentCheckPublicGsheetDiff() {
+      if (!this.autoPollUrlEnabled || typeof XLSX === 'undefined' || typeof fetch === 'undefined') return;
+      const m = String(this.gsheetUrl || '').match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+      if (!m) return;
+      try {
+        const resp = await fetch(`https://docs.google.com/spreadsheets/d/${m[1]}/export?format=xlsx`);
+        if (!resp.ok) return;
+        const buf = await resp.arrayBuffer();
+        const wb = XLSX.read(buf, { type: 'array', cellDates: false });
+        const sName = (wb.SheetNames || []).find(n => /vụ\s*hè\s*thu|vu[_\s]*he[_\s]*thu|chi\s*tiết\s*vụ/i.test(n));
+        if (!sName) return;
+        const incoming = this.parseSummerWorksheet(wb.Sheets[sName]);
+        const diffReport = this.computeParcelsDiff(incoming, true, 'ADMIN', 'Tự động quét Link Google Sheet');
+        if (diffReport.totalChanges > 0) {
+          this.pendingFullSnapshot = {
+            incomingParcels: incoming,
+            pushedBy: 'Link Google Sheet (Tự động phát hiện)',
+            pushedAt: new Date().toISOString()
+          };
+          this.refreshAllMounted();
+        }
+      } catch (e) {}
     }
 
     // ==================== STORAGE & FIRESTORE SYNC ====================
@@ -501,6 +666,7 @@
           changed = true;
         }
 
+        this.startRealtimeGsheetInboxListener();
         if (changed) this.refreshAllMounted();
       } catch (e) {}
     }
@@ -572,7 +738,7 @@
       return 'Quản trị viên';
     }
 
-    recordParcelChange(parcel, fieldDef, oldVal, newVal) {
+    recordParcelChange(parcel, fieldDef, oldVal, newVal, customActor = '', customChangedAt = '') {
       const sOld = oldVal === undefined || oldVal === null ? '' : String(oldVal);
       const sNew = newVal === undefined || newVal === null ? '' : String(newVal);
       if (sOld === sNew) return;
@@ -588,6 +754,15 @@
       const dispOld = fieldDef.type === 'date' ? this.fmtDateVN(sOld) : sOld;
       const dispNew = fieldDef.type === 'date' ? this.fmtDateVN(sNew) : sNew;
       const rowNum = parcel.sheetRow || '';
+      const actor = customActor || this.currentActorName();
+      const when = customChangedAt || this.nowDateTimeVN();
+
+      this.markCellRecentlyUpdated(parcel.team, parcel.lo, parcel.thua, fieldDef.key, {
+        user: actor,
+        changedAt: when,
+        oldVal: dispOld,
+        newVal: dispNew
+      });
 
       this.changeLogs.unshift({
         id: 'CHG_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
@@ -596,13 +771,48 @@
         team: parcel.team,
         lo: parcel.lo,
         thua: parcel.thua,
+        fieldKey: fieldDef.key,
+        stageGroup: fieldDef.group,
         task: `${fieldDef.groupTitle} - ${fieldDef.label}`,
         oldVal: dispOld,
         newVal: dispNew,
         diff: diffStr,
-        changedAt: this.nowDateTimeVN(),
-        user: this.currentActorName()
+        changedAt: when,
+        user: actor
       });
+    }
+
+    jumpToParcelCell(team, lo, thua, fieldKey, containerId) {
+      let fDef = PARCEL_FIELDS.find(f => f.key === fieldKey);
+      if (!fDef && fieldKey) {
+        // Thử suy ra từ tọa độ chữ cái đầu (VD: AV12 -> AV)
+        const coordLetters = String(fieldKey).replace(/[0-9]/g, '').toUpperCase();
+        fDef = PARCEL_FIELDS.find(f => f.coord === coordLetters);
+      }
+      this.activeMainTab = 'summer';
+      this.activeStageGroup = fDef ? fDef.group : 'summary';
+      this.parcelSearch = String(lo || '').trim();
+      this.parcelStatusFilter = 'ALL';
+      if (team && this.filterTeam !== 'ALL' && this.filterTeam !== team) {
+        this.filterTeam = team;
+      }
+      this.focusedCellTarget = {
+        team: String(team || '').trim(),
+        lo: String(lo || '').trim(),
+        thua: String(thua || '').trim(),
+        fieldKey: fDef ? fDef.key : ''
+      };
+      this.render(containerId);
+      setTimeout(() => {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        const targetEl = container.querySelector('[data-cassava-focused="1"]');
+        if (targetEl && typeof targetEl.scrollIntoView === 'function') {
+          targetEl.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+          const inp = targetEl.querySelector('input');
+          if (inp && typeof inp.focus === 'function') inp.focus();
+        }
+      }, 80);
     }
 
     escapeHtml(str) {
@@ -635,6 +845,9 @@
       const list = this.getScopedParcels(canViewAll, userTeam);
       const q = String(this.parcelSearch || '').trim().toLowerCase();
       return list.filter(p => {
+        if (this.parcelStatusFilter === 'RECENT_UPDATED') {
+          if (!this.recentParcelHighlights.has(this.parcelKey(p.team, p.lo, p.thua))) return false;
+        }
         if (this.parcelStatusFilter === 'FLOODED' && !(parseFloat(p.ngapUng) > 0)) return false;
         if (this.parcelStatusFilter === 'HARVESTED' && !(parseFloat(p.thuHoachSL) > 0)) return false;
         if (this.parcelStatusFilter === 'UNHARVESTED' && (parseFloat(p.thuHoachSL) > 0)) return false;
@@ -896,9 +1109,14 @@
 
                 ${!readOnly ? `
                   <button type="button" data-cassava-action="open-gsheet-sync"
-                    class="bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold px-3 py-1.5 rounded-lg flex items-center gap-1.5 shadow-sm transition active:scale-95">
+                    class="relative bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold px-3 py-1.5 rounded-lg flex items-center gap-1.5 shadow-sm transition active:scale-95">
                     <i class="fa-solid fa-cloud-arrow-down"></i>
                     <span>Đồng bộ Google Sheet / Import</span>
+                    ${(this.pendingLiveEvents.length > 0 || this.pendingFullSnapshot) ? `
+                      <span class="ml-0.5 px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px] font-black animate-pulse">
+                        ${this.pendingLiveEvents.length || '!'}
+                      </span>
+                    ` : ''}
                   </button>
                   <button type="button" data-cassava-action="save-master"
                     class="bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5 shadow-sm transition active:scale-95">
@@ -938,6 +1156,8 @@
               }).join('')}
             </div>
           </div>
+
+          ${!readOnly ? this.renderPendingGsheetBanner(canViewAll, userTeam) : ''}
 
           <!-- Nội dung Tab đang chọn -->
           ${activeBodyHtml}
@@ -1352,10 +1572,19 @@
                 <select data-cassava-role="parcel-status" aria-label="Lọc trạng thái thửa"
                   class="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 font-bold text-slate-700 outline-none">
                   <option value="ALL" ${this.parcelStatusFilter === 'ALL' ? 'selected' : ''}>Tất cả thửa (${filtered.length})</option>
+                  ${this.recentParcelHighlights.size > 0 ? `<option value="RECENT_UPDATED" ${this.parcelStatusFilter === 'RECENT_UPDATED' ? 'selected' : ''}>✨ Thửa vừa cập nhật (${this.recentParcelHighlights.size})</option>` : ''}
                   <option value="FLOODED" ${this.parcelStatusFilter === 'FLOODED' ? 'selected' : ''}>Có ngập úng</option>
                   <option value="HARVESTED" ${this.parcelStatusFilter === 'HARVESTED' ? 'selected' : ''}>Đã thu hoạch</option>
                   <option value="UNHARVESTED" ${this.parcelStatusFilter === 'UNHARVESTED' ? 'selected' : ''}>Chưa thu hoạch</option>
                 </select>
+
+                ${this.recentCellHighlights.size > 0 ? `
+                  <button type="button" data-cassava-action="clear-recent-highlights"
+                    class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 font-bold px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1 transition cursor-pointer">
+                    <i class="fa-solid fa-highlighter text-amber-600"></i>
+                    <span>Đang đánh dấu ${this.recentCellHighlights.size} ô mới (Xóa dấu)</span>
+                  </button>
+                ` : ''}
 
                 <label class="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 font-semibold text-slate-700 cursor-pointer">
                   <input type="checkbox" data-cassava-role="toggle-lot-subtotals" ${this.showLotSubtotals ? 'checked' : ''} class="accent-emerald-600 rounded">
@@ -1430,11 +1659,20 @@
             grandTotals[cIdx] += v;
             return v;
           });
+          const pKey = this.parcelKey(p.team, p.lo, p.thua);
+          const recentCount = this.recentParcelHighlights.get(pKey) || 0;
+          const isFocusedRow = this.focusedCellTarget &&
+            this.focusedCellTarget.team === String(p.team).trim() &&
+            this.focusedCellTarget.lo === String(p.lo).trim() &&
+            this.focusedCellTarget.thua === String(p.thua).trim();
 
           rowsHtml += `
-            <tr class="border-b border-slate-100 hover:bg-emerald-50/30 text-center">
+            <tr ${isFocusedRow ? 'data-cassava-focused="1"' : ''} class="border-b border-slate-100 hover:bg-emerald-50/30 text-center ${isFocusedRow ? 'ring-2 ring-amber-500 bg-amber-50/60' : (recentCount > 0 ? 'bg-amber-50/35' : '')}">
               <td class="p-2 border-r border-slate-200 font-semibold text-slate-600 sticky left-0 bg-white z-10">${this.escapeHtml(p.team)}</td>
-              <td class="p-2 border-r border-slate-200 font-extrabold text-slate-800 sticky left-[68px] bg-white z-10">${this.escapeHtml(p.lo)}</td>
+              <td class="p-2 border-r border-slate-200 font-extrabold text-slate-800 sticky left-[68px] bg-white z-10">
+                ${this.escapeHtml(p.lo)}
+                ${recentCount > 0 ? `<span class="ml-1 px-1 py-0.2 rounded bg-amber-500 text-white text-[9px] font-black" title="Có ${recentCount} ô vừa cập nhật">MỚI</span>` : ''}
+              </td>
               <td class="p-2 border-r border-slate-200 font-bold text-slate-700">${this.escapeHtml(p.thua)}</td>
               <td class="p-2 border-r border-slate-200 text-[11px] font-semibold text-emerald-700">${this.escapeHtml(p.giong || '-')}</td>
               ${vals.map((v, cIdx) => {
@@ -1543,6 +1781,8 @@
           const pArea = parseFloat(p.dtTrong) || 0;
           lotDtTrong += pArea;
           grandDtTrong += pArea;
+          const pKey = this.parcelKey(p.team, p.lo, p.thua);
+          const recentCount = this.recentParcelHighlights.get(pKey) || 0;
 
           const cellsHtml = fields.map(f => {
             const val = this.getFieldValue(p, f);
@@ -1552,44 +1792,64 @@
               grandSums[f.key] += n;
             }
 
+            const cKey = `${pKey}||${f.key}`;
+            const hlMeta = this.recentCellHighlights.get(cKey);
+            const isFocusedCell = !!(
+              this.focusedCellTarget &&
+              this.focusedCellTarget.team === String(p.team).trim() &&
+              this.focusedCellTarget.lo === String(p.lo).trim() &&
+              this.focusedCellTarget.thua === String(p.thua).trim() &&
+              (this.focusedCellTarget.fieldKey === f.key || !this.focusedCellTarget.fieldKey)
+            );
+            const hlCellCls = isFocusedCell
+              ? 'bg-amber-100 ring-2 ring-inset ring-amber-500'
+              : (hlMeta ? 'bg-amber-50 ring-1 ring-inset ring-amber-400' : '');
+            const hlTitle = hlMeta
+              ? `title="Mới cập nhật bởi ${this.escapeHtml(hlMeta.user || 'Hệ thống')} lúc ${this.escapeHtml(hlMeta.changedAt || '')} (Cũ: ${this.escapeHtml(hlMeta.oldVal || 'Trống')} → Mới: ${this.escapeHtml(hlMeta.newVal || 'Trống')})"`
+              : '';
+            const focusAttr = isFocusedCell ? 'data-cassava-focused="1"' : '';
+
             if (f.type.startsWith('calc_') || readOnly) {
               const disp = f.type === 'date'
                 ? this.fmtDateVN(val)
                 : (f.type === 'str' ? this.escapeHtml(val || '') : this.fmtNum(val));
-              return `<td class="p-1.5 border-r border-slate-200 ${f.type === 'str' || f.type === 'date' ? 'text-center' : 'text-right'} ${f.type.startsWith('calc_') ? 'bg-slate-50 font-semibold text-sky-800' : ''}">${disp}</td>`;
+              return `<td ${focusAttr} ${hlTitle} class="p-1.5 border-r border-slate-200 ${f.type === 'str' || f.type === 'date' ? 'text-center' : 'text-right'} ${f.type.startsWith('calc_') ? 'bg-slate-50 font-semibold text-sky-800' : ''} ${hlCellCls}">${disp}</td>`;
             }
 
             if (f.type === 'date') {
               return `
-                <td class="p-1 border-r border-slate-200">
+                <td ${focusAttr} ${hlTitle} class="p-1 border-r border-slate-200 ${hlCellCls}">
                   <input type="date" value="${this.escapeHtml(val || '')}"
                     data-p-idx="${p._idx}" data-p-key="${f.key}"
-                    class="w-[116px] text-center text-[11px] px-1 py-1 border border-slate-200 rounded bg-white focus:border-emerald-500 outline-none">
+                    class="w-[116px] text-center text-[11px] px-1 py-1 border ${hlMeta ? 'border-amber-400 bg-amber-50/70' : 'border-slate-200 bg-white'} rounded focus:border-emerald-500 outline-none">
                 </td>
               `;
             }
             if (f.type === 'str') {
               return `
-                <td class="p-1 border-r border-slate-200">
+                <td ${focusAttr} ${hlTitle} class="p-1 border-r border-slate-200 ${hlCellCls}">
                   <input type="text" value="${this.escapeHtml(val || '')}" placeholder="-"
                     data-p-idx="${p._idx}" data-p-key="${f.key}"
-                    class="w-32 text-left text-xs px-1.5 py-1 border border-slate-200 rounded bg-white focus:border-emerald-500 outline-none">
+                    class="w-32 text-left text-xs px-1.5 py-1 border ${hlMeta ? 'border-amber-400 bg-amber-50/70' : 'border-slate-200 bg-white'} rounded focus:border-emerald-500 outline-none">
                 </td>
               `;
             }
             return `
-              <td class="p-1 border-r border-slate-200">
+              <td ${focusAttr} ${hlTitle} class="p-1 border-r border-slate-200 ${hlCellCls}">
                 <input type="number" step="0.01" value="${val ?? ''}" placeholder="-"
                   data-p-idx="${p._idx}" data-p-key="${f.key}"
-                  class="w-20 text-right text-xs font-semibold px-1.5 py-1 border border-slate-200 rounded bg-white focus:border-emerald-500 outline-none">
+                  class="w-20 text-right text-xs font-semibold px-1.5 py-1 border ${hlMeta ? 'border-amber-400 bg-amber-50/70' : 'border-slate-200 bg-white'} rounded focus:border-emerald-500 outline-none">
               </td>
             `;
           }).join('');
 
           rowsHtml += `
-            <tr class="border-b border-slate-100 hover:bg-emerald-50/25 text-center">
+            <tr class="border-b border-slate-100 hover:bg-emerald-50/25 text-center ${recentCount > 0 ? 'bg-amber-50/20' : ''}">
               <td class="p-1.5 border-r border-slate-200 font-semibold text-slate-600 sticky left-0 bg-white z-10 whitespace-nowrap">${this.escapeHtml(p.team)}</td>
-              <td class="p-1.5 border-r border-slate-200 font-extrabold text-slate-800 sticky left-[68px] bg-white z-10 whitespace-nowrap">${this.escapeHtml(p.lo)}</td>
+              <td class="p-1.5 border-r border-slate-200 font-extrabold text-slate-800 sticky left-[68px] bg-white z-10 whitespace-nowrap">
+                ${this.escapeHtml(p.lo)}
+                ${recentCount > 0 ? `<span class="ml-1 px-1 py-0.2 rounded bg-amber-500 text-white text-[9px] font-black">MỚI</span>` : ''}
+              </td>
               <td class="p-1.5 border-r border-slate-200 font-bold text-slate-700">${this.escapeHtml(p.thua)}</td>
               ${showStickyArea ? `<td class="p-1.5 border-r border-slate-200 text-right font-bold text-emerald-700 bg-emerald-50/30">${this.fmtNum(pArea)}</td>` : ''}
               ${cellsHtml}
@@ -1908,17 +2168,19 @@
                   <th class="p-2.5 border-r border-emerald-800 w-28">Số liệu mới</th>
                   <th class="p-2.5 border-r border-emerald-800 w-24">Chênh lệch</th>
                   <th class="p-2.5 border-r border-emerald-800 w-36">Thời gian thay đổi</th>
-                  <th class="p-2.5 min-w-[140px]">Người cập nhật</th>
+                  <th class="p-2.5 border-r border-emerald-800 min-w-[150px]">Người cập nhật</th>
+                  <th class="p-2.5 w-24">Vị trí ô</th>
                 </tr>
               </thead>
               <tbody>
                 ${logs.length === 0 ? `
-                  <tr><td colspan="10" class="p-8 text-center text-slate-400 italic">Chưa có bản ghi thay đổi nào khớp bộ lọc.</td></tr>
+                  <tr><td colspan="11" class="p-8 text-center text-slate-400 italic">Chưa có bản ghi thay đổi nào khớp bộ lọc.</td></tr>
                 ` : logs.map(l => {
                   const numDiff = parseFloat(l.diff);
                   const diffCls = isFinite(numDiff) && numDiff !== 0
                     ? (numDiff > 0 ? 'text-emerald-700 bg-emerald-50 font-extrabold' : 'text-rose-600 bg-rose-50 font-extrabold')
                     : 'text-slate-400';
+                  const isGsheetActor = /google\s*sheet|@/i.test(String(l.user || ''));
                   return `
                     <tr class="border-b border-slate-100 hover:bg-slate-50 text-center">
                       <td class="p-2 border-r border-slate-200 font-mono font-bold text-slate-600">${this.escapeHtml(l.coord || '-')}</td>
@@ -1930,7 +2192,20 @@
                       <td class="p-2 border-r border-slate-200 font-extrabold text-sky-800 bg-sky-50/40">${this.escapeHtml(l.newVal || '-')}</td>
                       <td class="p-2 border-r border-slate-200 ${diffCls}">${this.escapeHtml(l.diff || '-')}</td>
                       <td class="p-2 border-r border-slate-200 text-slate-600 whitespace-nowrap">${this.escapeHtml(l.changedAt || '')}</td>
-                      <td class="p-2 font-semibold text-slate-700">${this.escapeHtml(l.user || '')}</td>
+                      <td class="p-2 border-r border-slate-200 font-semibold ${isGsheetActor ? 'text-emerald-800' : 'text-slate-700'}">
+                        ${isGsheetActor ? '<i class="fa-solid fa-table text-emerald-600 mr-1"></i>' : ''}
+                        ${this.escapeHtml(l.user || '')}
+                      </td>
+                      <td class="p-1.5 whitespace-nowrap">
+                        <button type="button"
+                          data-cassava-locate-team="${this.escapeHtml(l.team || '')}"
+                          data-cassava-locate-lo="${this.escapeHtml(l.lo || '')}"
+                          data-cassava-locate-thua="${this.escapeHtml(l.thua || '')}"
+                          data-cassava-locate-field="${this.escapeHtml(l.fieldKey || l.coord || '')}"
+                          class="bg-amber-50 hover:bg-amber-500 text-amber-800 hover:text-slate-950 border border-amber-300 px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer">
+                          <i class="fa-solid fa-location-crosshairs"></i> Đi tới ô
+                        </button>
+                      </td>
                     </tr>
                   `;
                 }).join('')}
@@ -2079,29 +2354,766 @@
       document.body.appendChild(modal);
     }
 
+    // ==================== HỆ THỐNG ĐỐI SOÁT CHỐNG GHI ĐÈ & CẦU NỐI GOOGLE APPS SCRIPT REALTIME ====================
+    renderPendingGsheetBanner(canViewAll, userTeam) {
+      const scopedEvents = this.pendingLiveEvents.filter(ev => canViewAll || ev.team === userTeam);
+      const hasLive = scopedEvents.length > 0;
+      const hasSnap = !!this.pendingFullSnapshot;
+      if (!hasLive && !hasSnap) return '';
+
+      const latestUser = hasLive
+        ? (scopedEvents[0].user || 'Google Sheet')
+        : (this.pendingFullSnapshot.pushedBy || 'Google Sheet');
+      const latestTime = hasLive
+        ? (scopedEvents[0].changedAt || '')
+        : this.fmtDateVN((this.pendingFullSnapshot.pushedAt || '').slice(0, 10));
+
+      return `
+        <div class="bg-amber-50 border-2 border-amber-400 rounded-2xl p-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-start sm:items-center gap-3">
+            <span class="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center text-lg font-black shrink-0 shadow-sm">
+              <i class="fa-solid fa-bell"></i>
+            </span>
+            <div class="text-xs">
+              <div class="font-extrabold text-amber-950 text-sm flex flex-wrap items-center gap-2">
+                <span>Phát hiện dữ liệu mới từ Google Sheet đang chờ duyệt!</span>
+                <span class="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black">
+                  ${hasLive ? `${scopedEvents.length} ô vừa sửa trực tiếp` : 'Bản đồng bộ toàn bảng'}
+                </span>
+              </div>
+              <p class="text-amber-900/90 mt-0.5">
+                Người cập nhật gần nhất: <b>${this.escapeHtml(latestUser)}</b> ${latestTime ? `• Lúc: <b>${this.escapeHtml(latestTime)}</b>` : ''} —
+                <i>Dữ liệu cũ trên App vẫn được bảo vệ an toàn cho tới khi bạn bấm Kiểm tra & Duyệt.</i>
+              </p>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" data-cassava-action="review-pending-gsheet"
+              class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl shadow-sm flex items-center gap-1.5 transition cursor-pointer">
+              <i class="fa-solid fa-code-compare"></i>
+              <span>Xem Bảng Đối Soát & Duyệt</span>
+            </button>
+            <button type="button" data-cassava-action="dismiss-pending-gsheet"
+              class="bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold px-3 py-2 rounded-xl transition cursor-pointer">
+              Bỏ qua đợt này
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    // So sánh chi tiết từng ô giữa dữ liệu hiện tại trên App và dữ liệu mới từ Google Sheet / File Excel
+    computeParcelsDiff(incomingParcels, canViewAll, userTeam, actorLabel = 'Đồng bộ Google Sheet') {
+      const scopedCurrent = this.parcels.filter(p => canViewAll || p.team === userTeam);
+      const scopedIncoming = (incomingParcels || []).filter(p => canViewAll || p.team === userTeam);
+
+      const curMap = new Map();
+      scopedCurrent.forEach((p) => {
+        curMap.set(this.parcelKey(p.team, p.lo, p.thua), p);
+      });
+
+      const cellDiffs = []; // { id, kind: 'fill_empty' | 'overwrite' | 'clear_old', team, lo, thua, sheetRow, fieldDef, oldVal, newVal, actor, changedAt }
+      const newParcels = [];
+
+      scopedIncoming.forEach((inc) => {
+        const pk = this.parcelKey(inc.team, inc.lo, inc.thua);
+        const cur = curMap.get(pk);
+        if (!cur) {
+          newParcels.push(inc);
+          return;
+        }
+        PARCEL_FIELDS.forEach((f) => {
+          if (f.type.startsWith('calc_')) return;
+          const vOld = cur[f.key] === undefined || cur[f.key] === null ? '' : String(cur[f.key]).trim();
+          const vNew = inc[f.key] === undefined || inc[f.key] === null ? '' : String(inc[f.key]).trim();
+          if (vOld === vNew) return;
+          if (f.type === 'num') {
+            const n1 = vOld === '' ? NaN : parseFloat(vOld);
+            const n2 = vNew === '' ? NaN : parseFloat(vNew);
+            if (isFinite(n1) && isFinite(n2) && Math.abs(n1 - n2) < 1e-6) return;
+          }
+
+          let kind = 'overwrite'; // Mặc định: cả 2 bên đều có số khác nhau (Xung đột / Ghi đè)
+          if (vOld === '' && vNew !== '') kind = 'fill_empty'; // Điền mới vào ô đang trống (An toàn 100%)
+          else if (vOld !== '' && vNew === '') kind = 'clear_old'; // Bên Sheet trống nhưng trên App đang có dữ liệu (Nguy cơ mất số App!)
+
+          const rowNo = inc.sheetRow || cur.sheetRow || '';
+          cellDiffs.push({
+            id: `DIFF_${pk}_${f.key}`,
+            kind,
+            team: inc.team,
+            lo: inc.lo,
+            thua: inc.thua,
+            sheetRow: rowNo,
+            coord: rowNo ? `${f.coord}${rowNo}` : f.coord,
+            fieldKey: f.key,
+            fieldDef: f,
+            oldVal: vOld,
+            newVal: vNew,
+            actor: inc._actor || actorLabel,
+            changedAt: inc._changedAt || this.nowDateTimeVN()
+          });
+        });
+      });
+
+      const fillEmptyCount = cellDiffs.filter(d => d.kind === 'fill_empty').length;
+      const overwriteCount = cellDiffs.filter(d => d.kind === 'overwrite').length;
+      const clearOldCount = cellDiffs.filter(d => d.kind === 'clear_old').length;
+
+      return {
+        cellDiffs,
+        newParcels,
+        fillEmptyCount,
+        overwriteCount,
+        clearOldCount,
+        totalChanges: cellDiffs.length + newParcels.length
+      };
+    }
+
+    // Chuyển danh sách sự kiện Live từ Google Apps Script thành cấu trúc diff chuẩn để duyệt
+    buildDiffReportFromLiveEvents(canViewAll, userTeam) {
+      const scopedEvents = this.pendingLiveEvents.filter(ev => canViewAll || ev.team === userTeam);
+      // Gộp theo cùng (team, lo, thua, fieldKey) — lấy sự kiện mới nhất ở đầu mảng
+      const seenCell = new Set();
+      const cellDiffs = [];
+      const eventIds = [];
+
+      scopedEvents.forEach(ev => {
+        if (ev.id) eventIds.push(ev.id);
+        const fDef = PARCEL_FIELDS.find(f => f.key === ev.fieldKey);
+        if (!fDef) return;
+        const cKey = `${this.parcelKey(ev.team, ev.lo, ev.thua)}||${ev.fieldKey}`;
+        if (seenCell.has(cKey)) return;
+        seenCell.add(cKey);
+
+        const curParcel = this.parcels.find(p =>
+          p.team === ev.team &&
+          String(p.lo).trim() === String(ev.lo).trim() &&
+          String(p.thua).trim() === String(ev.thua).trim()
+        );
+        const vOld = curParcel && curParcel[fDef.key] !== undefined && curParcel[fDef.key] !== null
+          ? String(curParcel[fDef.key]).trim()
+          : '';
+        const vNew = ev.newVal === undefined || ev.newVal === null ? '' : String(ev.newVal).trim();
+        if (vOld === vNew) return;
+
+        let kind = 'overwrite';
+        if (vOld === '' && vNew !== '') kind = 'fill_empty';
+        else if (vOld !== '' && vNew === '') kind = 'clear_old';
+
+        cellDiffs.push({
+          id: ev.id || `LIVE_${cKey}`,
+          eventId: ev.id,
+          kind,
+          team: ev.team,
+          lo: ev.lo,
+          thua: ev.thua,
+          sheetRow: ev.sheetRow || (curParcel && curParcel.sheetRow) || '',
+          coord: ev.coord || fDef.coord,
+          fieldKey: fDef.key,
+          fieldDef: fDef,
+          oldVal: vOld,
+          newVal: vNew,
+          actor: ev.user || 'Google Sheet',
+          changedAt: ev.changedAt || this.nowDateTimeVN()
+        });
+      });
+
+      return {
+        isLiveEvents: true,
+        allEventIds: eventIds,
+        cellDiffs,
+        newParcels: [],
+        fillEmptyCount: cellDiffs.filter(d => d.kind === 'fill_empty').length,
+        overwriteCount: cellDiffs.filter(d => d.kind === 'overwrite').length,
+        clearOldCount: cellDiffs.filter(d => d.kind === 'clear_old').length,
+        totalChanges: cellDiffs.length
+      };
+    }
+
+    // Áp dụng danh sách các ô đã được người dùng tích chọn trong Bảng Đối Soát
+    async applyApprovedDiffs(diffReport, selectedIdsSet, includeNewParcels, canViewAll, userTeam, snapshotTimestamp = '') {
+      let appliedCells = 0;
+      let addedParcels = 0;
+      const touchedTeams = new Set();
+      let firstChangedTarget = null;
+
+      // 1. Thêm thửa mới (nếu có và được tích chọn)
+      if (includeNewParcels && Array.isArray(diffReport.newParcels) && diffReport.newParcels.length > 0) {
+        diffReport.newParcels.forEach(np => {
+          this.parcels.push(this.compactParcel(np));
+          touchedTeams.add(np.team);
+          addedParcels++;
+          this.recentParcelHighlights.set(this.parcelKey(np.team, np.lo, np.thua), 1);
+          if (!firstChangedTarget) {
+            firstChangedTarget = { team: np.team, lo: np.lo, thua: np.thua, fieldKey: 'dtTrong' };
+          }
+        });
+      }
+
+      // 2. Cập nhật chính xác từng ô được duyệt & tự ghi vào Tab 4 "Theo Dõi Thay Đổi"
+      diffReport.cellDiffs.forEach(d => {
+        if (!selectedIdsSet.has(d.id)) return;
+        let targetParcel = this.parcels.find(p =>
+          p.team === d.team &&
+          String(p.lo).trim() === String(d.lo).trim() &&
+          String(p.thua).trim() === String(d.thua).trim()
+        );
+        if (!targetParcel) {
+          targetParcel = { id: 'P_' + (d.sheetRow || Date.now()), sheetRow: d.sheetRow || '', team: d.team, lo: d.lo, thua: d.thua };
+          this.parcels.push(targetParcel);
+        }
+        const prevVal = targetParcel[d.fieldKey] ?? '';
+        const nextVal = d.fieldDef.type === 'num'
+          ? (d.newVal === '' ? '' : this.parseNumberInput(d.newVal))
+          : d.newVal;
+
+        this.recordParcelChange(targetParcel, d.fieldDef, prevVal, nextVal, d.actor, d.changedAt);
+        if (nextVal === '') delete targetParcel[d.fieldKey];
+        else targetParcel[d.fieldKey] = nextVal;
+
+        touchedTeams.add(targetParcel.team);
+        appliedCells++;
+        if (!firstChangedTarget) {
+          firstChangedTarget = { team: targetParcel.team, lo: targetParcel.lo, thua: targetParcel.thua, fieldKey: d.fieldKey };
+        }
+      });
+
+      // Đánh dấu toàn bộ sự kiện Live trong đợt duyệt này là đã xử lý để không báo lặp lại
+      if (diffReport.isLiveEvents && Array.isArray(diffReport.allEventIds)) {
+        diffReport.allEventIds.forEach(id => this.appliedGsheetEventIds.add(id));
+        this.saveAppliedGsheetEventIds();
+        this.pendingLiveEvents = this.pendingLiveEvents.filter(ev => !this.appliedGsheetEventIds.has(ev.id));
+      }
+      if (snapshotTimestamp) {
+        localStorage.setItem(LAST_SYNCED_SNAPSHOT_TS_KEY, snapshotTimestamp);
+        this.pendingFullSnapshot = null;
+      }
+
+      await this.syncParcelsToCloud(touchedTeams.size === 1 ? Array.from(touchedTeams)[0] : null);
+
+      // Chuyển thẳng sang chế độ lọc "Thửa vừa cập nhật" hoặc nhảy tới ô đầu tiên vừa đổi để nhìn thấy ngay!
+      if (appliedCells > 0 || addedParcels > 0) {
+        this.activeMainTab = 'summer';
+        if (this.recentParcelHighlights.size > 1) {
+          this.parcelStatusFilter = 'RECENT_UPDATED';
+          this.activeStageGroup = 'summary';
+          this.parcelSearch = '';
+        } else if (firstChangedTarget) {
+          const fDef = PARCEL_FIELDS.find(f => f.key === firstChangedTarget.fieldKey);
+          this.activeStageGroup = fDef ? fDef.group : 'summary';
+          this.focusedCellTarget = firstChangedTarget;
+        }
+      }
+
+      this.refreshAllMounted();
+      this.notify(
+        `Đã cập nhật an toàn ${appliedCells} ô${addedParcels > 0 ? ` và ${addedParcels} thửa mới` : ''}! Đã tô sáng vị trí mới & lưu vào Theo Dõi Thay Đổi.`,
+        'success'
+      );
+      return { appliedCells, addedParcels };
+    }
+
+    // Hộp thoại Bảng Đối Soát Chống Ghi Đè (Preview Diff Modal)
+    openDiffReviewModal(diffReport, canViewAll, userTeam, options = {}) {
+      const existing = document.getElementById('cassava-diff-review-modal');
+      if (existing) existing.remove();
+
+      if (!diffReport || diffReport.totalChanges === 0) {
+        if (options.snapshotTimestamp) {
+          localStorage.setItem(LAST_SYNCED_SNAPSHOT_TS_KEY, options.snapshotTimestamp);
+          this.pendingFullSnapshot = null;
+          this.refreshAllMounted();
+        }
+        this.notify('Dữ liệu trên App và bản Google Sheet hoàn toàn trùng khớp 100% (không có ô nào thay đổi)!', 'success');
+        return Promise.resolve(false);
+      }
+
+      return new Promise((resolve) => {
+        const modal = document.createElement('div');
+        modal.id = 'cassava-diff-review-modal';
+        modal.className = 'fixed inset-0 z-[10000] bg-slate-900/70 backdrop-blur-[1px] flex items-center justify-center p-3 sm:p-5';
+
+        const fmtVal = (v, fDef) => {
+          if (v === '' || v === null || v === undefined) return '<span class="italic text-slate-400">Trống</span>';
+          if (fDef.type === 'date') return this.escapeHtml(this.fmtDateVN(v));
+          if (fDef.type === 'num') return this.escapeHtml(this.fmtNum(v));
+          return this.escapeHtml(v);
+        };
+
+        const badgeForKind = (kind) => {
+          if (kind === 'fill_empty') {
+            return '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-extrabold whitespace-nowrap">Điền ô mới (An toàn)</span>';
+          }
+          if (kind === 'clear_old') {
+            return '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[10px] font-extrabold whitespace-nowrap">Sheet trống (Giữ số App!)</span>';
+          }
+          return '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-extrabold whitespace-nowrap">Đè dữ liệu cũ</span>';
+        };
+
+        modal.innerHTML = `
+          <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
+            <!-- Header -->
+            <div class="px-5 py-3.5 bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 text-white flex items-center justify-between gap-3">
+              <div>
+                <h3 class="font-extrabold text-sm sm:text-base uppercase flex items-center gap-2">
+                  <i class="fa-solid fa-shield-halved text-amber-300"></i>
+                  <span>Bảng Đối Soát & Bảo Vệ Dữ Liệu Trước Khi Cập Nhật</span>
+                </h3>
+                <p class="text-[11px] text-emerald-200 mt-0.5">
+                  Kiểm tra chính xác vị trí ô thay đổi, ai cập nhật và chọn chế độ duyệt để không bao giờ bị đè mất số liệu cũ ngoài ý muốn.
+                </p>
+              </div>
+              <button type="button" data-diff-close="1" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white text-lg leading-none cursor-pointer">&times;</button>
+            </div>
+
+            <!-- Thống kê 3 nhóm thay đổi & Nút chọn nhanh -->
+            <div class="p-3.5 bg-slate-50 border-b border-slate-200 space-y-2.5 text-xs">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 flex items-center justify-between">
+                  <div>
+                    <div class="text-[10px] font-extrabold text-emerald-700 uppercase">1. Ô Điền Mới (App đang trống)</div>
+                    <div class="text-base font-black text-emerald-900">${diffReport.fillEmptyCount} ô <span class="text-[11px] font-semibold text-emerald-700">• An toàn 100%</span></div>
+                  </div>
+                  <i class="fa-solid fa-circle-plus text-emerald-500 text-xl"></i>
+                </div>
+
+                <div class="bg-amber-50 border border-amber-300 rounded-xl p-2.5 flex items-center justify-between">
+                  <div>
+                    <div class="text-[10px] font-extrabold text-amber-800 uppercase">2. Ô Sửa Đè Số Cũ Trên App</div>
+                    <div class="text-base font-black text-amber-950">${diffReport.overwriteCount} ô <span class="text-[11px] font-semibold text-amber-800">• Cần kiểm tra</span></div>
+                  </div>
+                  <i class="fa-solid fa-triangle-exclamation text-amber-500 text-xl"></i>
+                </div>
+
+                <div class="bg-rose-50 border border-rose-200 rounded-xl p-2.5 flex items-center justify-between">
+                  <div>
+                    <div class="text-[10px] font-extrabold text-rose-700 uppercase">3. Ô Bên Sheet Trống (App có số)</div>
+                    <div class="text-base font-black text-rose-900">${diffReport.clearOldCount} ô <span class="text-[11px] font-semibold text-rose-700">• Mặc định KHÔNG xóa</span></div>
+                  </div>
+                  <i class="fa-solid fa-lock text-rose-400 text-xl"></i>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="font-bold text-slate-600 mr-1">Chọn nhanh:</span>
+                  <button type="button" data-diff-preset="safe"
+                    class="px-2.5 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold border border-emerald-300 transition cursor-pointer">
+                    Chỉ chọn ô điền mới (Không đè số cũ)
+                  </button>
+                  <button type="button" data-diff-preset="fill_and_overwrite"
+                    class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 font-bold border border-amber-300 transition cursor-pointer">
+                    Chọn ô mới + ô sửa đè (Giữ ô Sheet trống)
+                  </button>
+                  <button type="button" data-diff-preset="all"
+                    class="px-2.5 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold transition cursor-pointer">
+                    Chọn tất cả (${diffReport.cellDiffs.length})
+                  </button>
+                  <button type="button" data-diff-preset="none"
+                    class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 font-semibold transition cursor-pointer">
+                    Bỏ chọn hết
+                  </button>
+                </div>
+
+                ${diffReport.newParcels.length > 0 ? `
+                  <label class="inline-flex items-center gap-1.5 bg-sky-50 border border-sky-300 text-sky-900 font-extrabold px-2.5 py-1 rounded-lg cursor-pointer">
+                    <input type="checkbox" id="cb-diff-include-new-parcels" checked class="accent-sky-600 rounded">
+                    <span>Thêm ${diffReport.newParcels.length} thửa mới chưa có trên App</span>
+                  </label>
+                ` : ''}
+              </div>
+            </div>
+
+            <!-- Bảng chi tiết từng ô thay đổi -->
+            <div class="overflow-y-auto flex-1">
+              <table class="w-full text-xs border-collapse">
+                <thead class="sticky top-0 z-10">
+                  <tr class="bg-slate-800 text-white font-bold text-center">
+                    <th class="p-2.5 border-r border-slate-700 w-10">Duyệt</th>
+                    <th class="p-2.5 border-r border-slate-700 w-28">Phân loại</th>
+                    <th class="p-2.5 border-r border-slate-700 w-16">Ô</th>
+                    <th class="p-2.5 border-r border-slate-700 w-20">Đội</th>
+                    <th class="p-2.5 border-r border-slate-700 w-16">Lô</th>
+                    <th class="p-2.5 border-r border-slate-700 w-14">Thửa</th>
+                    <th class="p-2.5 border-r border-slate-700 text-left min-w-[190px]">Hạng mục công việc</th>
+                    <th class="p-2.5 border-r border-slate-700 w-28 bg-slate-900">Đang có trên App</th>
+                    <th class="p-2.5 border-r border-slate-700 w-28 bg-emerald-950 text-emerald-200">Mới từ Sheet</th>
+                    <th class="p-2.5 min-w-[150px]">Người sửa & Thời gian</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${diffReport.cellDiffs.length === 0 ? `
+                    <tr><td colspan="10" class="p-6 text-center text-slate-500">Không có ô lẻ nào thay đổi (chỉ có ${diffReport.newParcels.length} thửa mới).</td></tr>
+                  ` : diffReport.cellDiffs.map(d => {
+                    // Mặc định: tích chọn fill_empty & overwrite (nếu là sự kiện Live gõ trực tiếp thì chọn cả clear_old; nếu là import file lớn thì BỎ tích clear_old để không xóa nhầm số trên App!)
+                    const defaultChecked = d.kind === 'fill_empty' || d.kind === 'overwrite' || !!diffReport.isLiveEvents;
+                    const rowBg = d.kind === 'overwrite'
+                      ? 'bg-amber-50/45 hover:bg-amber-50'
+                      : (d.kind === 'clear_old' ? 'bg-rose-50/40 hover:bg-rose-50' : 'hover:bg-emerald-50/40');
+                    return `
+                      <tr class="border-b border-slate-200 text-center ${rowBg}">
+                        <td class="p-2 border-r border-slate-200">
+                          <input type="checkbox" class="cassava-diff-item-cb w-4 h-4 accent-emerald-600 rounded cursor-pointer"
+                            value="${this.escapeHtml(d.id)}" data-diff-kind="${d.kind}" ${defaultChecked ? 'checked' : ''}>
+                        </td>
+                        <td class="p-2 border-r border-slate-200">${badgeForKind(d.kind)}</td>
+                        <td class="p-2 border-r border-slate-200 font-mono font-bold text-slate-700">${this.escapeHtml(d.coord)}</td>
+                        <td class="p-2 border-r border-slate-200 font-semibold text-slate-700">${this.escapeHtml(d.team)}</td>
+                        <td class="p-2 border-r border-slate-200 font-extrabold text-slate-900">${this.escapeHtml(d.lo)}</td>
+                        <td class="p-2 border-r border-slate-200 font-bold text-slate-700">${this.escapeHtml(d.thua)}</td>
+                        <td class="p-2 border-r border-slate-200 text-left font-medium text-slate-800">${this.escapeHtml(d.fieldDef.groupTitle)} — <b>${this.escapeHtml(d.fieldDef.label)}</b></td>
+                        <td class="p-2 border-r border-slate-200 font-bold text-slate-600">${fmtVal(d.oldVal, d.fieldDef)}</td>
+                        <td class="p-2 border-r border-slate-200 font-extrabold text-emerald-800 bg-emerald-50/50">${fmtVal(d.newVal, d.fieldDef)}</td>
+                        <td class="p-2 text-left text-[11px]">
+                          <div class="font-bold text-slate-800 truncate">${this.escapeHtml(d.actor)}</div>
+                          <div class="text-slate-400">${this.escapeHtml(d.changedAt)}</div>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Footer -->
+            <div class="px-5 py-3 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div id="diff-selected-counter" class="font-bold text-slate-700"></div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" data-diff-close="1"
+                  class="px-4 py-2 rounded-xl border border-slate-300 hover:bg-slate-100 font-bold text-slate-700 cursor-pointer">
+                  Hủy (Giữ nguyên dữ liệu cũ)
+                </button>
+                <button type="button" data-diff-apply="1"
+                  class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold shadow-sm flex items-center gap-1.5 cursor-pointer">
+                  <i class="fa-solid fa-check-double"></i>
+                  <span>Áp Dụng Các Ô Đã Chọn & Đánh Dấu Vị Trí</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+
+        const updateCounter = () => {
+          const cbs = Array.from(modal.querySelectorAll('.cassava-diff-item-cb'));
+          const checked = cbs.filter(c => c.checked).length;
+          const newParcelsCb = modal.querySelector('#cb-diff-include-new-parcels');
+          const npCount = (newParcelsCb && newParcelsCb.checked) ? diffReport.newParcels.length : 0;
+          const el = modal.querySelector('#diff-selected-counter');
+          if (el) {
+            el.innerHTML = `Đang chọn duyệt: <b class="text-emerald-700 text-sm">${checked}</b> / ${cbs.length} ô thay đổi` +
+              (npCount > 0 ? ` + <b class="text-sky-700">${npCount} thửa mới</b>` : '');
+          }
+        };
+
+        modal.addEventListener('change', updateCounter);
+        modal.addEventListener('click', async (e) => {
+          if (e.target === modal || e.target.closest('[data-diff-close]')) {
+            modal.remove();
+            resolve(false);
+            return;
+          }
+          const presetBtn = e.target.closest('[data-diff-preset]');
+          if (presetBtn) {
+            const mode = presetBtn.getAttribute('data-diff-preset');
+            modal.querySelectorAll('.cassava-diff-item-cb').forEach(cb => {
+              const kind = cb.getAttribute('data-diff-kind');
+              if (mode === 'safe') cb.checked = (kind === 'fill_empty');
+              else if (mode === 'fill_and_overwrite') cb.checked = (kind === 'fill_empty' || kind === 'overwrite');
+              else if (mode === 'all') cb.checked = true;
+              else cb.checked = false;
+            });
+            updateCounter();
+            return;
+          }
+          if (e.target.closest('[data-diff-apply]')) {
+            const selectedIds = new Set(
+              Array.from(modal.querySelectorAll('.cassava-diff-item-cb'))
+                .filter(cb => cb.checked)
+                .map(cb => cb.value)
+            );
+            const newParcelsCb = modal.querySelector('#cb-diff-include-new-parcels');
+            const includeNew = !!(newParcelsCb && newParcelsCb.checked);
+            if (selectedIds.size === 0 && (!includeNew || diffReport.newParcels.length === 0)) {
+              this.notify('Bạn chưa tích chọn ô nào để áp dụng!', 'warning');
+              return;
+            }
+            modal.remove();
+            await this.applyApprovedDiffs(diffReport, selectedIds, includeNew, canViewAll, userTeam, options.snapshotTimestamp || '');
+            resolve(true);
+          }
+        });
+
+        document.body.appendChild(modal);
+        updateCounter();
+      });
+    }
+
+    // Trả về mã nguồn Google Apps Script hoàn chỉnh ngay trong trình duyệt để người dùng bấm "Sao chép 1 chạm"
+    getEmbeddedGoogleAppsScriptCode() {
+      const colEntries = PARCEL_FIELDS
+        .filter(f => !f.type.startsWith('calc_'))
+        .map(f => `  ${f.col + 1}: { key: '${f.key}', coord: '${f.coord}', type: '${f.type}', title: '${f.groupTitle} - ${f.label}' }`)
+        .join(',\n');
+
+      return [
+        '/**',
+        ' * CẦU NỐI TỰ ĐỘNG REALTIME: GOOGLE SHEET ("TỔNG-HỢP-MÌ-2026") ---> WEB APP DNKC',
+        ' * Tự động bắt Tên/Email người sửa, Tọa độ ô, Đội, Lô, Thửa, Giá trị cũ -> mới và báo ngay sang App!',
+        ' */',
+        "const DNKC_FIREBASE_PROJECT_ID = 'bc-hangngay-dnkc';",
+        'const DNKC_TARGET_SHEET_REGEX = /vụ\\s*hè\\s*thu|chi\\s*tiết\\s*vụ/i;',
+        "const DNKC_AUDIT_SHEET_NAME = 'Theo dõi thay đổi';",
+        'const DNKC_COL_MAP = {',
+        colEntries,
+        '};',
+        '',
+        'function caiDatTuDong1Lan() {',
+        '  const ss = SpreadsheetApp.getActive();',
+        '  ScriptApp.getProjectTriggers().forEach(t => {',
+        "    if (t.getHandlerFunction() === 'onSheetEditPushToDNKC') ScriptApp.deleteTrigger(t);",
+        '  });',
+        "  ScriptApp.newTrigger('onSheetEditPushToDNKC').forSpreadsheet(ss).onEdit().create();",
+        "  const owner = Session.getActiveUser().getEmail() || Session.getEffectiveUser().getEmail() || '';",
+        "  if (owner) PropertiesService.getScriptProperties().setProperty('FALLBACK_EDITOR', owner);",
+        "  SpreadsheetApp.getUi().alert('CÀI ĐẶT THÀNH CÔNG 100%! Mọi chỉnh sửa trên sheet Chi tiết Vụ Hè thu sẽ tự động ghi nhận Email người sửa và đẩy sang App DNKC!');",
+        '}',
+        '',
+        'function onOpen() {',
+        "  SpreadsheetApp.getUi().createMenu('🌱 Đồng Bộ App DNKC')",
+        "    .addItem('⚡ Kích hoạt đồng bộ tự động (Chạy 1 lần)', 'caiDatTuDong1Lan')",
+        "    .addItem('📤 Đẩy toàn bộ 394 thửa sang App ngay', 'dayToanBoSheetSangApp')",
+        '    .addToUi();',
+        '}',
+        '',
+        'function chuanHoaTenDoi(raw) {',
+        "  const s = String(raw || '').toLowerCase();",
+        "  if (s.indexOf('1') >= 0) return 'Đội 01';",
+        "  if (s.indexOf('2') >= 0) return 'Đội 02';",
+        "  if (s.indexOf('3') >= 0) return 'Đội 03';",
+        "  return '';",
+        '}',
+        '',
+        'function chuanHoaGiaTri(cellVal, dispVal, type) {',
+        "  if (cellVal === '' || cellVal === null || cellVal === undefined || dispVal === '-') return '';",
+        "  if (type === 'date') {",
+        "    if (Object.prototype.toString.call(cellVal) === '[object Date]' && !isNaN(cellVal.getTime())) {",
+        "      return Utilities.formatDate(cellVal, Session.getScriptTimeZone() || 'Asia/Phnom_Penh', 'yyyy-MM-dd');",
+        '    }',
+        "    const m = String(dispVal || cellVal).trim().match(/^(\\d{1,2})[\\/\\-](\\d{1,2})[\\/\\-](\\d{4})$/);",
+        "    if (m) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);",
+        '    return String(dispVal || cellVal).trim();',
+        '  }',
+        "  if (type === 'num') {",
+        "    if (Object.prototype.toString.call(cellVal) === '[object Date]') {",
+        "      const nDisp = parseFloat(String(dispVal || '').replace(/,/g, '').trim());",
+        "      return isFinite(nDisp) ? nDisp : '';",
+        '    }',
+        "    const n = typeof cellVal === 'number' ? cellVal : parseFloat(String(dispVal || cellVal).replace(/,/g, '').trim());",
+        "    return isFinite(n) && Math.abs(n) > 1e-9 ? Math.round(n * 1000) / 1000 : '';",
+        '  }',
+        '  return String(dispVal || cellVal).trim();',
+        '}',
+        '',
+        'function onSheetEditPushToDNKC(e) {',
+        '  if (!e || !e.range) return;',
+        '  const sheet = e.range.getSheet();',
+        '  if (!DNKC_TARGET_SHEET_REGEX.test(sheet.getName())) return;',
+        '  const startRow = e.range.getRow(), numRows = e.range.getNumRows();',
+        '  const startCol = e.range.getColumn(), numCols = e.range.getNumColumns();',
+        '  if (startRow + numRows - 1 < 4) return;',
+        "  let editor = '';",
+        "  try { editor = (e.user && e.user.getEmail ? e.user.getEmail() : '') || Session.getActiveUser().getEmail() || ''; } catch (err) {}",
+        "  editor = editor ? (editor + ' (Google Sheet)') : ('Google Sheet (' + (PropertiesService.getScriptProperties().getProperty('FALLBACK_EDITOR') || 'Người sửa') + ')');",
+        "  const tz = Session.getScriptTimeZone() || 'Asia/Phnom_Penh';",
+        "  const nowVN = Utilities.formatDate(new Date(), tz, 'dd/MM/yyyy HH:mm:ss');",
+        '  const nowIso = new Date().toISOString();',
+        '  const values = e.range.getValues(), dispValues = e.range.getDisplayValues();',
+        '  const events = [], auditRows = [];',
+        '  for (let rOff = 0; rOff < numRows; rOff++) {',
+        '    const r = startRow + rOff;',
+        '    if (r < 4) continue;',
+        '    const idMeta = sheet.getRange(r, 1, 1, 3).getDisplayValues()[0];',
+        '    const team = chuanHoaTenDoi(idMeta[0]);',
+        "    const lo = String(idMeta[1] || '').trim(), thua = String(idMeta[2] || '').trim();",
+        '    if (!team || !lo || /^TỔNG/i.test(lo) || /cộng/i.test(lo)) continue;',
+        '    for (let cOff = 0; cOff < numCols; cOff++) {',
+        '      const c = startCol + cOff, colDef = DNKC_COL_MAP[c];',
+        '      if (!colDef) continue;',
+        '      const newVal = chuanHoaGiaTri(values[rOff][cOff], dispValues[rOff][cOff], colDef.type);',
+        "      const oldRaw = (numRows === 1 && numCols === 1 && e.oldValue !== undefined) ? e.oldValue : '';",
+        "      const oldVal = oldRaw !== '' ? chuanHoaGiaTri(oldRaw, String(oldRaw), colDef.type) : '';",
+        "      const coord = colDef.coord + r, evtId = 'GS_' + Date.now() + '_' + r + '_' + c + '_' + Math.floor(Math.random() * 900 + 100);",
+        "      let diffStr = '-';",
+        "      if (colDef.type === 'num' && oldRaw !== '') {",
+        '        const d = Math.round(((parseFloat(newVal) || 0) - (parseFloat(oldVal) || 0)) * 100) / 100;',
+        "        diffStr = d > 0 ? ('+' + d) : String(d);",
+        '      }',
+        '      events.push({ id: evtId, source: "gsheet_live", coord: coord, sheetRow: r, team: team, lo: lo, thua: thua, fieldKey: colDef.key, fieldType: colDef.type, task: colDef.title, sheetOldVal: oldVal, newVal: newVal, changedAt: nowVN, changedAtIso: nowIso, user: editor });',
+        "      auditRows.push(['', coord, r, team, lo, thua, colDef.title, oldRaw !== '' ? oldVal : '-', newVal !== '' ? newVal : '-', diffStr, nowVN, editor]);",
+        '    }',
+        '  }',
+        '  if (!events.length) return;',
+        '  try { const as = SpreadsheetApp.getActive().getSheetByName(DNKC_AUDIT_SHEET_NAME); if (as) auditRows.forEach(ar => as.appendRow(ar)); } catch (err) {}',
+        "  const docUrl = 'https://firestore.googleapis.com/v1/projects/' + DNKC_FIREBASE_PROJECT_ID + '/databases/(default)/documents/cassava_harvest_2026/gsheet_live_inbox';",
+        '  let existing = [];',
+        '  try {',
+        "    const gr = UrlFetchApp.fetch(docUrl, { method: 'get', muteHttpExceptions: true });",
+        '    if (gr.getResponseCode() === 200) {',
+        '      const j = JSON.parse(gr.getContentText());',
+        '      if (j.fields && j.fields.eventsJson && j.fields.eventsJson.stringValue) existing = JSON.parse(j.fields.eventsJson.stringValue) || [];',
+        '    }',
+        '  } catch (err) {}',
+        '  const merged = events.concat(existing).slice(0, 250);',
+        '  UrlFetchApp.fetch(docUrl, {',
+        "    method: 'patch', contentType: 'application/json', muteHttpExceptions: true,",
+        '    payload: JSON.stringify({ fields: { eventsJson: { stringValue: JSON.stringify(merged) }, lastEditor: { stringValue: editor }, lastUpdatedAt: { stringValue: nowIso }, totalEvents: { integerValue: String(merged.length) } } })',
+        '  });',
+        '}',
+        '',
+        'function dayToanBoSheetSangApp() {',
+        '  const sheet = SpreadsheetApp.getActive().getSheets().find(s => DNKC_TARGET_SHEET_REGEX.test(s.getName()));',
+        '  if (!sheet) return;',
+        '  const lastRow = sheet.getLastRow(), lastCol = Math.min(sheet.getLastColumn(), 109);',
+        '  const vals = sheet.getRange(4, 1, lastRow - 3, lastCol).getValues(), disps = sheet.getRange(4, 1, lastRow - 3, lastCol).getDisplayValues();',
+        '  const snapshot = [];',
+        '  for (let i = 0; i < vals.length; i++) {',
+        '    const team = chuanHoaTenDoi(disps[i][0]), lo = String(disps[i][1] || "").trim(), thua = String(disps[i][2] || "").trim();',
+        '    if (!team || !lo || /^TỔNG/i.test(lo) || /cộng/i.test(lo)) continue;',
+        '    const p = { id: "P_" + (i + 4), sheetRow: i + 4, team: team, lo: lo, thua: thua };',
+        '    Object.keys(DNKC_COL_MAP).forEach(cStr => {',
+        '      const cIdx = parseInt(cStr, 10) - 1; if (cIdx >= lastCol) return;',
+        '      const def = DNKC_COL_MAP[cStr], v = chuanHoaGiaTri(vals[i][cIdx], disps[i][cIdx], def.type);',
+        '      if (v !== "") p[def.key] = v;',
+        '    });',
+        '    snapshot.push(p);',
+        '  }',
+        '  const editor = (Session.getActiveUser().getEmail() || "Quản trị Sheet") + " (Google Sheet)";',
+        '  const docUrl = "https://firestore.googleapis.com/v1/projects/" + DNKC_FIREBASE_PROJECT_ID + "/databases/(default)/documents/cassava_harvest_2026/gsheet_full_snapshot";',
+        '  UrlFetchApp.fetch(docUrl, { method: "patch", contentType: "application/json", muteHttpExceptions: true, payload: JSON.stringify({ fields: { parcelsJson: { stringValue: JSON.stringify(snapshot) }, pushedBy: { stringValue: editor }, pushedAt: { stringValue: new Date().toISOString() }, parcelCount: { integerValue: String(snapshot.length) } } }) });',
+        '  SpreadsheetApp.getUi().alert("Đã đẩy " + snapshot.length + " thửa sang Bảng đối soát trên Web App DNKC!");',
+        '}'
+      ].join('\n');
+    }
+
+    openAppsScriptSetupModal() {
+      const existing = document.getElementById('cassava-apps-script-modal');
+      if (existing) existing.remove();
+      const code = this.getEmbeddedGoogleAppsScriptCode();
+
+      const modal = document.createElement('div');
+      modal.id = 'cassava-apps-script-modal';
+      modal.className = 'fixed inset-0 z-[10001] bg-slate-900/75 backdrop-blur-[1px] flex items-center justify-center p-3 sm:p-5';
+      modal.innerHTML = `
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+          <div class="px-5 py-3.5 bg-emerald-950 text-white flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <i class="fa-solid fa-bolt text-amber-300"></i>
+              <h3 class="font-extrabold text-sm uppercase">Cài Đặt Cầu Nối Tự Động Realtime Từ Google Sheet (1 Phút)</h3>
+            </div>
+            <button type="button" data-as-close="1" class="text-white/80 hover:text-white text-xl leading-none cursor-pointer">&times;</button>
+          </div>
+
+          <div class="p-5 overflow-y-auto space-y-3.5 text-xs flex-1">
+            <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1.5 text-emerald-950">
+              <div class="font-extrabold text-xs uppercase text-emerald-900">Chỉ cần dán 1 lần duy nhất vào file Google Sheet "TỔNG-HỢP-MÌ-2026":</div>
+              <ol class="list-decimal pl-5 space-y-1 font-medium">
+                <li>Mở file <a href="${this.escapeHtml(this.gsheetUrl)}" target="_blank" rel="noopener" class="text-emerald-700 font-extrabold underline">Google Sheet TỔNG-HỢP-MÌ-2026</a>, trên menu trên cùng bấm <b>Tiện ích mở rộng (Extensions) → Apps Script</b>.</li>
+                <li>Bấm nút <b>"Sao Chép Toàn Bộ Mã"</b> bên dưới, xóa vài dòng mặc định trong cửa sổ Apps Script rồi dán vào và bấm <b>Lưu (Ctrl + S)</b>.</li>
+                <li>Ở thanh trên cùng của Apps Script, chọn hàm <b><code>caiDatTuDong1Lan</code></b> rồi bấm nút <b>Chạy (Run)</b> → Bấm Cho phép quyền (Review Permissions → Allow).</li>
+              </ol>
+              <div class="pt-1 text-[11px] text-emerald-800">
+                ✅ <b>Xong!</b> Từ lúc đó không cần mở quyền công khai cho file Sheet nữa: ai gõ sửa bất kỳ ô nào trên Google Sheet là App tự nhận ngay <b>Email người sửa, Tọa độ ô, Đội/Lô/Thửa, Giá trị cũ → mới</b> và hiện lên <b>Bảng Đối Soát Chống Ghi Đè</b>!
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between">
+              <span class="font-extrabold text-slate-700 uppercase text-[11px]">Mã Google Apps Script (<code>google-apps-script-sync.gs</code>):</span>
+              <button type="button" data-as-copy="1"
+                class="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 shadow-sm transition cursor-pointer">
+                <i class="fa-solid fa-copy"></i> Sao Chép Toàn Bộ Mã
+              </button>
+            </div>
+
+            <textarea id="cassava-apps-script-textarea" readonly
+              class="w-full h-64 p-3 bg-slate-900 text-emerald-300 font-mono text-[11px] rounded-xl border border-slate-700 outline-none">${this.escapeHtml(code)}</textarea>
+          </div>
+
+          <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+            <button type="button" data-as-close="1" class="px-4 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-xs font-bold text-slate-800 cursor-pointer">Đóng</button>
+          </div>
+        </div>
+      `;
+
+      modal.addEventListener('click', async (e) => {
+        if (e.target === modal || e.target.closest('[data-as-close]')) {
+          modal.remove();
+          return;
+        }
+        if (e.target.closest('[data-as-copy]')) {
+          const ta = modal.querySelector('#cassava-apps-script-textarea');
+          try {
+            await navigator.clipboard.writeText(code);
+          } catch (err) {
+            if (ta) { ta.select(); document.execCommand('copy'); }
+          }
+          this.notify('Đã sao chép mã Google Apps Script! Hãy dán vào Tiện ích mở rộng → Apps Script trên Google Sheet.', 'success');
+        }
+      });
+
+      document.body.appendChild(modal);
+    }
+
     // ==================== MODAL ĐỒNG BỘ GOOGLE SHEET / IMPORT WORKBOOK ====================
     openGoogleSheetSyncModal(canViewAll, userTeam) {
       const existing = document.getElementById('cassava-gsheet-sync-modal');
       if (existing) existing.remove();
+      const pendingCount = this.pendingLiveEvents.filter(ev => canViewAll || ev.team === userTeam).length;
 
       const modal = document.createElement('div');
       modal.id = 'cassava-gsheet-sync-modal';
       modal.className = 'fixed inset-0 z-[9999] bg-slate-900/60 backdrop-blur-[1px] flex items-center justify-center p-4';
       modal.innerHTML = `
-        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden">
           <div class="px-5 py-3.5 bg-emerald-900 text-white flex items-center justify-between">
             <div class="flex items-center gap-2">
               <i class="fa-solid fa-table text-emerald-300"></i>
-              <h3 class="font-extrabold text-sm uppercase">Đồng Bộ Google Sheet & Import Excel Mì 2026</h3>
+              <h3 class="font-extrabold text-sm uppercase">Đồng Bộ Thông Minh Google Sheet & Chống Ghi Đè</h3>
             </div>
             <button type="button" data-gs-close="1" class="text-white/80 hover:text-white text-xl leading-none cursor-pointer">&times;</button>
           </div>
 
-          <div class="p-5 space-y-4 text-xs">
-            <!-- Cách 1: Link Google Sheet trực tiếp -->
+          <div class="p-5 overflow-y-auto space-y-3.5 text-xs">
+            <!-- Khối 0: Cầu nối Realtime tự động + Biết chính xác Email người sửa -->
+            <div class="p-3.5 rounded-xl bg-gradient-to-r from-sky-50 to-emerald-50 border border-sky-300 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="font-extrabold text-sky-950 flex items-center gap-1.5">
+                  <i class="fa-solid fa-bolt text-amber-500"></i>
+                  <span>Tự Động Báo Realtime + Biết Tên/Email Người Sửa Bên Sheet</span>
+                </div>
+                <span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold">Khuyên dùng</span>
+              </div>
+              <p class="text-[11px] text-slate-700">
+                Gắn đoạn mã cầu nối 1 phút vào Google Sheet: hễ ai sửa 1 ô trên Sheet là App tự nhận thông báo ngay lập tức kèm <b>Email người sửa, Tọa độ ô, Giá trị cũ → mới</b> mà không cần mở quyền công khai file!
+              </p>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" data-gs-action="open-apps-script"
+                  class="bg-sky-700 hover:bg-sky-800 text-white font-extrabold px-3.5 py-2 rounded-lg inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer">
+                  <i class="fa-solid fa-code"></i> Lấy Mã Google Apps Script & Hướng Dẫn 1 Phút
+                </button>
+                ${(pendingCount > 0 || this.pendingFullSnapshot) ? `
+                  <button type="button" data-gs-action="review-live"
+                    class="bg-rose-600 hover:bg-rose-700 text-white font-extrabold px-3 py-2 rounded-lg inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer">
+                    <i class="fa-solid fa-bell"></i> Duyệt ${pendingCount || 'bản'} cập nhật đang chờ
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+
+            <!-- Cách 1: Link Google Sheet trực tiếp + Đối soát Diff -->
             <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2.5">
               <div class="font-extrabold text-emerald-900 flex items-center justify-between">
-                <span>1. Kéo trực tiếp từ Link Google Sheet ("TỔNG-HỢP-MÌ-2026")</span>
+                <span>1. Quét & So Sánh Đối Soát Từ Link Google Sheet</span>
                 <a href="${this.escapeHtml(this.gsheetUrl)}" target="_blank" rel="noopener" class="text-emerald-700 hover:underline font-bold">
                   Mở Sheet <i class="fa-solid fa-up-right-from-square text-[10px]"></i>
                 </a>
@@ -2109,26 +3121,29 @@
               <input type="url" id="input-cassava-gsheet-url" value="${this.escapeHtml(this.gsheetUrl)}"
                 placeholder="Dán link Google Sheet https://docs.google.com/spreadsheets/d/..."
                 class="w-full px-3 py-2 bg-white border border-emerald-300 rounded-lg font-medium text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500">
-              <div class="flex flex-wrap items-center gap-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
                 <button type="button" data-gs-action="pull-url"
                   class="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-3.5 py-2 rounded-lg flex items-center gap-1.5 shadow-sm transition cursor-pointer">
-                  <i class="fa-solid fa-rotate"></i> Đồng Bộ Ngay Từ Link
+                  <i class="fa-solid fa-magnifying-glass-chart"></i> Quét Thay Đổi & Xem Bảng Đối Soát
                 </button>
-                <span class="text-[11px] text-slate-500 flex-1">*(Yêu cầu file Google Sheet bật quyền "Bất kỳ ai có liên kết đều xem được")*</span>
+                <label class="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-900 cursor-pointer">
+                  <input type="checkbox" id="cb-cassava-auto-poll" ${this.autoPollUrlEnabled ? 'checked' : ''} class="accent-emerald-600 rounded">
+                  <span>Tự kiểm tra ngầm mỗi 3 phút</span>
+                </label>
               </div>
               <div id="gsheet-sync-status-msg" class="hidden text-[11px] p-2.5 rounded-lg"></div>
             </div>
 
-            <!-- Cách 2: Upload file .xlsx tải về từ Google Sheet -->
+            <!-- Cách 2: Upload file .xlsx tải về từ Google Sheet (cũng qua Bảng đối soát chống đè!) -->
             <div class="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2">
-              <div class="font-extrabold text-amber-900">2. Hoặc chọn file Excel (.xlsx) tải từ Google Sheet (Không cần mở quyền công khai)</div>
+              <div class="font-extrabold text-amber-900">2. Hoặc chọn file Excel (.xlsx) tải từ Google Sheet (Có Bảng đối soát chống ghi đè)</div>
               <p class="text-[11px] text-slate-600">
-                Hỗ trợ tự động nhận diện cả file <b>TỔNG-HỢP-MÌ-2026.xlsx</b> (3 sheet: <i>Chi tiết Vụ Hè thu, Tổng nghiệm thu tháng, Theo dõi thay đổi</i>) lẫn file <b>Thu hoạch theo chuyến xe</b>.
+                App sẽ <b>so sánh từng ô</b> với dữ liệu đang có trên hệ thống và hiện danh sách các ô khác biệt để bạn kiểm tra trước khi lưu, không lo đè mất dữ liệu cũ.
               </p>
               <input type="file" id="input-cassava-master-xlsx" accept=".xlsx,.xls,.csv" class="hidden">
               <button type="button" data-gs-action="pick-file"
                 class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold px-3.5 py-2 rounded-lg inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer">
-                <i class="fa-solid fa-file-arrow-up"></i> Chọn File Excel (.xlsx) Từ Máy
+                <i class="fa-solid fa-file-arrow-up"></i> Chọn File Excel (.xlsx) Để Đối Soát
               </button>
             </div>
 
@@ -2151,12 +3166,25 @@
         statusBox.classList.remove('hidden');
       };
 
+      const autoPollCb = modal.querySelector('#cb-cassava-auto-poll');
+      if (autoPollCb) {
+        autoPollCb.addEventListener('change', () => {
+          this.autoPollUrlEnabled = autoPollCb.checked;
+          localStorage.setItem(AUTO_POLL_GSHEET_KEY, this.autoPollUrlEnabled ? '1' : '0');
+          if (this.autoPollUrlEnabled) this.startAutoUrlPolling();
+          else this.stopAutoUrlPolling();
+        });
+      }
+
       const fileInp = modal.querySelector('#input-cassava-master-xlsx');
       fileInp.addEventListener('change', async (ev) => {
         const f = ev.target.files && ev.target.files[0];
         if (!f) return;
-        const ok = await this.importWorkbookBuffer(await f.arrayBuffer(), canViewAll, userTeam);
-        if (ok) modal.remove();
+        modal.remove();
+        await this.importWorkbookBuffer(await f.arrayBuffer(), canViewAll, userTeam, {
+          interactiveDiff: true,
+          sourceActor: `${this.currentActorName()} (Import file ${f.name})`
+        });
       });
 
       modal.addEventListener('click', async (e) => {
@@ -2168,13 +3196,20 @@
         if (!actBtn) return;
         const act = actBtn.getAttribute('data-gs-action');
 
-        if (act === 'pick-file') {
+        if (act === 'open-apps-script') {
+          this.openAppsScriptSetupModal();
+        } else if (act === 'review-live') {
+          modal.remove();
+          this.openPendingGsheetReview(canViewAll, userTeam);
+        } else if (act === 'pick-file') {
           fileInp.value = '';
           fileInp.click();
         } else if (act === 'reset-seed') {
           if (!confirm('Khôi phục dữ liệu 394 thửa Vụ Hè Thu và Lịch sử biến động về mốc chuẩn từ Google Sheet?')) return;
           this.parcels = JSON.parse(JSON.stringify(window.CASSAVA_SUMMER_PARCELS_SEED || []));
           this.changeLogs = JSON.parse(JSON.stringify(window.CASSAVA_CHANGE_LOGS_SEED || []));
+          this.recentCellHighlights.clear();
+          this.recentParcelHighlights.clear();
           await this.syncParcelsToCloud();
           this.refreshAllMounted();
           modal.remove();
@@ -2189,17 +3224,20 @@
           this.gsheetUrl = urlVal;
           localStorage.setItem(GSHEET_URL_KEY, urlVal);
           const exportUrl = `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=xlsx`;
-          showStatus('<i class="fa-solid fa-spinner fa-spin mr-1"></i> Đang kết nối Google Sheet và tải workbook...');
+          showStatus('<i class="fa-solid fa-spinner fa-spin mr-1"></i> Đang kết nối Google Sheet và phân tích các ô thay đổi...');
           try {
             const resp = await fetch(exportUrl);
             if (!resp.ok) throw new Error('HTTP ' + resp.status);
             const buf = await resp.arrayBuffer();
-            const ok = await this.importWorkbookBuffer(buf, canViewAll, userTeam);
-            if (ok) modal.remove();
+            modal.remove();
+            await this.importWorkbookBuffer(buf, canViewAll, userTeam, {
+              interactiveDiff: true,
+              sourceActor: `${this.currentActorName()} (Đồng bộ Link Google Sheet)`
+            });
           } catch (err) {
             showStatus(
-              `<b>File Google Sheet hiện đang để chế độ Riêng tư</b> nên trình duyệt không tải trực tiếp ẩn danh được.<br>` +
-              `👉 Bạn chỉ cần: <b>Cách A</b> — Trong Google Sheet bấm <i>Chia sẻ → Bất kỳ ai có đường liên kết (Người xem)</i> rồi bấm Đồng bộ lại; hoặc <b>Cách B</b> — Trong Google Sheet chọn <i>Tệp → Tải xuống → Microsoft Excel (.xlsx)</i> rồi bấm nút <b>"Chọn File Excel (.xlsx) Từ Máy"</b> ngay bên dưới!`,
+              `<b>File Google Sheet hiện đang để chế độ Riêng tư</b> nên trình duyệt không đọc ẩn danh qua Link được.<br>` +
+              `👉 <b>Giải pháp tối ưu nhất:</b> Bấm nút màu xanh dương <b>"Lấy Mã Google Apps Script & Hướng Dẫn 1 Phút"</b> ngay phía trên để Google Sheet tự động bắn mọi thay đổi + Email người sửa sang App mà không cần mở công khai file!`,
               true
             );
           }
@@ -2209,7 +3247,38 @@
       document.body.appendChild(modal);
     }
 
-    async importWorkbookBuffer(buffer, canViewAll, userTeam) {
+    openPendingGsheetReview(canViewAll, userTeam) {
+      const scopedEvents = this.pendingLiveEvents.filter(ev => canViewAll || ev.team === userTeam);
+      if (scopedEvents.length > 0) {
+        const diffReport = this.buildDiffReportFromLiveEvents(canViewAll, userTeam);
+        return this.openDiffReviewModal(diffReport, canViewAll, userTeam);
+      }
+      if (this.pendingFullSnapshot && Array.isArray(this.pendingFullSnapshot.incomingParcels)) {
+        const snap = this.pendingFullSnapshot;
+        const diffReport = this.computeParcelsDiff(snap.incomingParcels, canViewAll, userTeam, snap.pushedBy || 'Google Sheet');
+        return this.openDiffReviewModal(diffReport, canViewAll, userTeam, { snapshotTimestamp: snap.pushedAt });
+      }
+      this.notify('Hiện không có thay đổi mới nào đang chờ duyệt.', 'info');
+      return Promise.resolve(false);
+    }
+
+    dismissPendingGsheetUpdates(canViewAll, userTeam) {
+      this.pendingLiveEvents.forEach(ev => {
+        if ((canViewAll || ev.team === userTeam) && ev.id) {
+          this.appliedGsheetEventIds.add(ev.id);
+        }
+      });
+      this.saveAppliedGsheetEventIds();
+      this.pendingLiveEvents = this.pendingLiveEvents.filter(ev => !this.appliedGsheetEventIds.has(ev.id));
+      if (this.pendingFullSnapshot && this.pendingFullSnapshot.pushedAt) {
+        localStorage.setItem(LAST_SYNCED_SNAPSHOT_TS_KEY, this.pendingFullSnapshot.pushedAt);
+        this.pendingFullSnapshot = null;
+      }
+      this.refreshAllMounted();
+      this.notify('Đã bỏ qua đợt thông báo thay đổi này (dữ liệu hiện tại trên App được giữ nguyên).', 'info');
+    }
+
+    async importWorkbookBuffer(buffer, canViewAll, userTeam, options = {}) {
       if (typeof XLSX === 'undefined') {
         this.notify('Thư viện SheetJS đang tải, vui lòng thử lại!', 'warning');
         return false;
@@ -2225,25 +3294,48 @@
             this.notify('Không tìm thấy dòng thửa đất hợp lệ trong sheet Vụ Hè Thu!', 'warning');
             return false;
           }
-          if (canViewAll) {
-            this.parcels = parsedParcels;
-          } else {
-            this.parcels = [
-              ...this.parcels.filter(p => p.team !== userTeam),
-              ...parsedParcels.filter(p => p.team === userTeam)
-            ];
-          }
 
+          // Đọc thêm sheet "Theo dõi thay đổi" (nếu có) để gán đúng tên người sửa cho từng ô tương ứng!
           const chgSheetName = (wb.SheetNames || []).find(n => /theo\s*dõi\s*thay\s*đổi|theo[_\s]*doi[_\s]*thay[_\s]*doi/i.test(n));
-          if (chgSheetName && canViewAll) {
-            const logs = this.parseChangesWorksheet(wb.Sheets[chgSheetName]);
-            if (logs.length > 0) this.changeLogs = logs;
+          const sheetLogs = chgSheetName ? this.parseChangesWorksheet(wb.Sheets[chgSheetName]) : [];
+
+          const actorLabel = options.sourceActor || `${this.currentActorName()} (Đồng bộ Google Sheet)`;
+          const diffReport = this.computeParcelsDiff(parsedParcels, canViewAll, userTeam, actorLabel);
+
+          // Khớp thông tin người sửa từ sheet Theo dõi thay đổi nếu tìm thấy cùng tọa độ ô
+          if (sheetLogs.length > 0 && diffReport.cellDiffs.length > 0) {
+            const logByCoord = new Map();
+            sheetLogs.forEach(l => {
+              if (l.coord && !logByCoord.has(l.coord)) logByCoord.set(l.coord, l);
+            });
+            diffReport.cellDiffs.forEach(d => {
+              const matchedLog = logByCoord.get(d.coord);
+              if (matchedLog && matchedLog.user && matchedLog.user !== 'Đồng bộ Google Sheet') {
+                d.actor = matchedLog.user;
+                if (matchedLog.changedAt) d.changedAt = matchedLog.changedAt;
+              }
+            });
           }
 
-          await this.syncParcelsToCloud(canViewAll ? null : userTeam);
+          // Chế độ mặc định trên UI: Luôn mở Bảng Đối Soát Chống Ghi Đè để người dùng kiểm soát!
+          if (options.interactiveDiff) {
+            if (diffReport.totalChanges === 0) {
+              this.notify(`Đã đối soát ${parsedParcels.length} thửa: Số liệu trên App và file hoàn toàn khớp 100%, không có ô nào bị thay đổi!`, 'success');
+              return true;
+            }
+            return await this.openDiffReviewModal(diffReport, canViewAll, userTeam);
+          }
+
+          // Chế độ nạp trực tiếp (dùng cho test tự động / batch) — vẫn ghi vết đầy đủ các ô thay đổi
+          if (diffReport.totalChanges > 0) {
+            const allSafeAndOverwriteIds = new Set(diffReport.cellDiffs.map(d => d.id));
+            await this.applyApprovedDiffs(diffReport, allSafeAndOverwriteIds, true, canViewAll, userTeam);
+          } else if (sheetLogs.length > 0 && canViewAll && this.changeLogs.length === 0) {
+            this.changeLogs = sheetLogs;
+            await this.syncParcelsToCloud(null);
+          }
           this.activeMainTab = 'summer';
           this.refreshAllMounted();
-          this.notify(`Đã đồng bộ thành công ${parsedParcels.length} thửa Vụ Hè Thu lên hệ thống!`, 'success');
           return true;
         }
 
@@ -2377,6 +3469,31 @@
       const btnGs = container.querySelector('[data-cassava-action="open-gsheet-sync"]');
       if (btnGs) {
         btnGs.addEventListener('click', () => this.openGoogleSheetSyncModal(canViewAll, userTeam));
+      }
+
+      // Nút Duyệt / Bỏ qua trên Thanh thông báo có cập nhật mới từ Google Sheet
+      const btnReviewPending = container.querySelector('[data-cassava-action="review-pending-gsheet"]');
+      if (btnReviewPending) {
+        btnReviewPending.addEventListener('click', () => this.openPendingGsheetReview(canViewAll, userTeam));
+      }
+      const btnDismissPending = container.querySelector('[data-cassava-action="dismiss-pending-gsheet"]');
+      if (btnDismissPending) {
+        btnDismissPending.addEventListener('click', () => {
+          if (!confirm('Bỏ qua đợt cập nhật này và giữ nguyên số liệu đang có trên App?')) return;
+          this.dismissPendingGsheetUpdates(canViewAll, userTeam);
+        });
+      }
+
+      // Nút xóa dấu tô sáng các ô vừa cập nhật
+      const btnClearHl = container.querySelector('[data-cassava-action="clear-recent-highlights"]');
+      if (btnClearHl) {
+        btnClearHl.addEventListener('click', () => {
+          this.recentCellHighlights.clear();
+          this.recentParcelHighlights.clear();
+          this.focusedCellTarget = null;
+          if (this.parcelStatusFilter === 'RECENT_UPDATED') this.parcelStatusFilter = 'ALL';
+          this.render(containerId);
+        });
       }
 
       // Nút Lưu Firebase tổng
@@ -2609,6 +3726,18 @@
           }
         });
       }
+
+      container.querySelectorAll('[data-cassava-locate-lo]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          this.jumpToParcelCell(
+            btn.getAttribute('data-cassava-locate-team'),
+            btn.getAttribute('data-cassava-locate-lo'),
+            btn.getAttribute('data-cassava-locate-thua'),
+            btn.getAttribute('data-cassava-locate-field'),
+            containerId
+          );
+        });
+      });
 
       // Các sự kiện trên Tab 3 (Thu hoạch theo chuyến xe)
       if (this.activeMainTab === 'harvest') {

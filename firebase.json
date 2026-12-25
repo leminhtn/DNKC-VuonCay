@@ -4,6 +4,7 @@
     "ignore": [
       "firebase.json",
       "test_app.js",
+      "*.gs",
       "*.md",
       "*.log",
       ".git/**",
