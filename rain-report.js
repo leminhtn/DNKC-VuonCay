@@ -1299,16 +1299,469 @@
       renderModalBody(this.selectedYear, String(this.selectedMonth));
     }
 
-    exportExcel() {
+    async exportExcel() {
+      const years = this.getSortedYears();
+      const statsByYear = {};
+      years.forEach(y => { statsByYear[y] = this.calcYearStats(y); });
+      const y = this.selectedYear;
+      const mSel = this.selectedMonth;
+      const yStats = statsByYear[y];
+      const mStatsSel = yStats.months[mSel - 1];
+      const fileName = `DNKC_BaoCaoLuongMua_${y}.xlsx`;
+
+      // Xuất Excel có đóng khung bảng biểu chuẩn mẫu (trừ phần tiêu đề & chữ ký) bằng ExcelJS
+      if (typeof ExcelJS !== 'undefined') {
+        try {
+          const wb = new ExcelJS.Workbook();
+          const FONT_NAME = 'Times New Roman';
+          const makeBorder = () => ({
+            top: { style: 'thin', color: { argb: 'FF000000' } },
+            left: { style: 'thin', color: { argb: 'FF000000' } },
+            bottom: { style: 'thin', color: { argb: 'FF000000' } },
+            right: { style: 'thin', color: { argb: 'FF000000' } }
+          });
+          const makeFill = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
+          const applyTableBorders = (ws, rStart, rEnd, cStart, cEnd) => {
+            for (let r = rStart; r <= rEnd; r++) {
+              for (let c = cStart; c <= cEnd; c++) {
+                const cell = ws.getCell(r, c);
+                cell.border = makeBorder();
+                if (!cell.font || !cell.font.name) {
+                  cell.font = { name: FONT_NAME, size: 11, ...(cell.font || {}) };
+                }
+              }
+            }
+          };
+          const setCell = (ws, r, c, val, opts = {}) => {
+            const cell = ws.getCell(r, c);
+            cell.value = val;
+            cell.font = {
+              name: FONT_NAME,
+              size: opts.size || 11,
+              bold: !!opts.bold,
+              italic: !!opts.italic,
+              ...(opts.color ? { color: { argb: opts.color } } : {})
+            };
+            cell.alignment = {
+              horizontal: opts.align || 'center',
+              vertical: opts.valign || 'middle',
+              wrapText: opts.wrap !== undefined ? opts.wrap : false
+            };
+            if (opts.fill) cell.fill = makeFill(opts.fill);
+            if (opts.numFmt) cell.numFmt = opts.numFmt;
+            return cell;
+          };
+
+          // ==================== SHEET 1: TongHopCacNam ====================
+          const ws1 = wb.addWorksheet('TongHopCacNam');
+          const s1LastCol = 4 + years.length; // Col B(2)..D(4) + các năm
+          const s1HdrLastCol = Math.max(s1LastCol, 7);
+          const s1RightStart = Math.max(5, s1HdrLastCol - 2);
+
+          ws1.getColumn(1).width = 3;
+          ws1.getColumn(2).width = 14;
+          ws1.getColumn(3).width = 16;
+          ws1.getColumn(4).width = 10;
+          for (let c = 5; c <= s1HdrLastCol; c++) {
+            ws1.getColumn(c).width = 13;
+          }
+
+          // Phần tiêu đề quốc hiệu & tên công ty (KHÔNG đóng khung)
+          ws1.mergeCells(1, 2, 1, 4);
+          setCell(ws1, 1, 2, 'CÔNG TY TNHH PTCS ĐỒNG NAI KRATIE', { bold: true, align: 'left' });
+          ws1.mergeCells(2, 2, 2, 4);
+          setCell(ws1, 2, 2, 'PHÒNG QUẢN LÝ KỸ THUẬT', { bold: true, align: 'left' });
+
+          ws1.mergeCells(1, s1RightStart, 1, s1HdrLastCol);
+          setCell(ws1, 1, s1RightStart, 'VƯƠNG QUỐC CAMPUCHIA', { bold: true, align: 'center' });
+          ws1.mergeCells(2, s1RightStart, 2, s1HdrLastCol);
+          setCell(ws1, 2, s1RightStart, 'Dân Tộc - Tôn Giáo - Quốc Vương', { align: 'center' });
+
+          ws1.mergeCells(4, 2, 4, s1LastCol);
+          setCell(ws1, 4, 2, 'BẢNG TỔNG HỢP SỐ NGÀY VÀ LƯỢNG MƯA QUA CÁC NĂM', { bold: true, size: 13, align: 'center' });
+          ws1.getRow(4).height = 24;
+
+          ws1.mergeCells(6, 2, 6, s1LastCol);
+          setCell(ws1, 6, 2, '* Tổng hợp hàng tháng', { bold: true, align: 'left' });
+          ws1.getRow(6).height = 20;
+
+          // Bảng 1.1: Tổng hợp hàng tháng (ĐÓNG KHUNG)
+          const t1Start = 7;
+          ['Thời điểm', 'Nội dung', 'ĐVT', ...years].forEach((h, idx) => {
+            setCell(ws1, t1Start, 2 + idx, h, { bold: true, align: 'center', fill: 'FFF1F5F9' });
+          });
+          ws1.getRow(t1Start).height = 22;
+
+          let r1 = t1Start + 1;
+          for (let m = 1; m <= 12; m++) {
+            ws1.mergeCells(r1, 2, r1 + 1, 2);
+            setCell(ws1, r1, 2, `Tháng ${m}`, { bold: true, align: 'center', fill: 'FFF8FAFC' });
+            setCell(ws1, r1, 3, 'Lượng mưa', { align: 'left' });
+            setCell(ws1, r1, 4, 'mm', { align: 'center' });
+            setCell(ws1, r1 + 1, 3, 'Số ngày mưa', { align: 'left' });
+            setCell(ws1, r1 + 1, 4, 'ngày', { align: 'center' });
+
+            years.forEach((yr, idx) => {
+              setCell(ws1, r1, 5 + idx, this.fmtRawNum(statsByYear[yr].months[m - 1].avgCompany), { align: 'right', numFmt: '0.##' });
+              setCell(ws1, r1 + 1, 5 + idx, statsByYear[yr].months[m - 1].rainDays, { align: 'right', numFmt: '0' });
+            });
+            ws1.getRow(r1).height = 19;
+            ws1.getRow(r1 + 1).height = 19;
+            r1 += 2;
+          }
+
+          ws1.mergeCells(r1, 2, r1 + 1, 2);
+          setCell(ws1, r1, 2, 'Cộng năm', { bold: true, align: 'center', fill: 'FFECFDF5' });
+          setCell(ws1, r1, 3, 'Lượng mưa', { bold: true, align: 'left', fill: 'FFECFDF5' });
+          setCell(ws1, r1, 4, 'mm', { bold: true, align: 'center', fill: 'FFECFDF5' });
+          setCell(ws1, r1 + 1, 3, 'Số ngày mưa', { bold: true, align: 'left', fill: 'FFFFFBEB' });
+          setCell(ws1, r1 + 1, 4, 'ngày', { bold: true, align: 'center', fill: 'FFFFFBEB' });
+          years.forEach((yr, idx) => {
+            setCell(ws1, r1, 5 + idx, this.fmtRawNum(statsByYear[yr].totalRain), { bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '0.##' });
+            setCell(ws1, r1 + 1, 5 + idx, statsByYear[yr].totalDays, { bold: true, align: 'right', fill: 'FFFFFBEB', numFmt: '0' });
+          });
+          ws1.getRow(r1).height = 20;
+          ws1.getRow(r1 + 1).height = 20;
+          const t1End = r1 + 1;
+          applyTableBorders(ws1, t1Start, t1End, 2, s1LastCol);
+
+          // Bảng 1.2: Tổng hợp hàng quý (ĐÓNG KHUNG)
+          const sec2LabelRow = t1End + 2;
+          ws1.mergeCells(sec2LabelRow, 2, sec2LabelRow, s1LastCol);
+          setCell(ws1, sec2LabelRow, 2, '* Tổng hợp hàng quý', { bold: true, align: 'left' });
+          ws1.getRow(sec2LabelRow).height = 20;
+
+          const t2Start = sec2LabelRow + 1;
+          ['Thời điểm', 'Nội dung', 'ĐVT', ...years].forEach((h, idx) => {
+            setCell(ws1, t2Start, 2 + idx, h, { bold: true, align: 'center', fill: 'FFF1F5F9' });
+          });
+          ws1.getRow(t2Start).height = 22;
+
+          let rq = t2Start + 1;
+          for (let q = 0; q < 4; q++) {
+            const qName = statsByYear[years[0]].quarters[q].label;
+            ws1.mergeCells(rq, 2, rq + 1, 2);
+            setCell(ws1, rq, 2, qName, { bold: true, align: 'center', fill: 'FFF8FAFC' });
+            setCell(ws1, rq, 3, 'Lượng mưa', { align: 'left' });
+            setCell(ws1, rq, 4, 'mm', { align: 'center' });
+            setCell(ws1, rq + 1, 3, 'Số ngày mưa', { align: 'left' });
+            setCell(ws1, rq + 1, 4, 'ngày', { align: 'center' });
+            years.forEach((yr, idx) => {
+              setCell(ws1, rq, 5 + idx, this.fmtRawNum(statsByYear[yr].quarters[q].rain), { align: 'right', numFmt: '0.##' });
+              setCell(ws1, rq + 1, 5 + idx, statsByYear[yr].quarters[q].days, { align: 'right', numFmt: '0' });
+            });
+            ws1.getRow(rq).height = 19;
+            ws1.getRow(rq + 1).height = 19;
+            rq += 2;
+          }
+
+          ws1.mergeCells(rq, 2, rq + 1, 2);
+          setCell(ws1, rq, 2, 'Cộng năm', { bold: true, align: 'center', fill: 'FFECFDF5' });
+          setCell(ws1, rq, 3, 'Lượng mưa', { bold: true, align: 'left', fill: 'FFECFDF5' });
+          setCell(ws1, rq, 4, 'mm', { bold: true, align: 'center', fill: 'FFECFDF5' });
+          setCell(ws1, rq + 1, 3, 'Số ngày mưa', { bold: true, align: 'left', fill: 'FFFFFBEB' });
+          setCell(ws1, rq + 1, 4, 'ngày', { bold: true, align: 'center', fill: 'FFFFFBEB' });
+          years.forEach((yr, idx) => {
+            setCell(ws1, rq, 5 + idx, this.fmtRawNum(statsByYear[yr].totalRain), { bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '0.##' });
+            setCell(ws1, rq + 1, 5 + idx, statsByYear[yr].totalDays, { bold: true, align: 'right', fill: 'FFFFFBEB', numFmt: '0' });
+          });
+          ws1.getRow(rq).height = 20;
+          ws1.getRow(rq + 1).height = 20;
+          const t2End = rq + 1;
+          applyTableBorders(ws1, t2Start, t2End, 2, s1LastCol);
+
+          // Chữ ký Sheet 1 (KHÔNG đóng khung)
+          const s1SigRow = t2End + 2;
+          ws1.mergeCells(s1SigRow, s1RightStart, s1SigRow, s1HdrLastCol);
+          setCell(ws1, s1SigRow, s1RightStart, 'TP.QUẢN LÝ KỸ THUẬT', { bold: true, align: 'center' });
+          ws1.mergeCells(s1SigRow + 3, s1RightStart, s1SigRow + 3, s1HdrLastCol);
+          setCell(ws1, s1SigRow + 3, s1RightStart, this.meta.truongPhong || '', { bold: true, align: 'center' });
+
+          // ==================== SHEET 2: Thang_<m>_<y> ====================
+          const wsMonth = wb.addWorksheet(`Thang_${mSel}_${y}`);
+          const mWidths = [9, 13, 16, 13, 16, 13, 16, 15];
+          mWidths.forEach((w, i) => { wsMonth.getColumn(i + 1).width = w; });
+
+          // Phần tiêu đề Sheet 2 (KHÔNG đóng khung)
+          wsMonth.mergeCells(1, 1, 1, 4);
+          setCell(wsMonth, 1, 1, 'CÔNG TY TNHH PTCS ĐỒNG NAI KRATIE', { bold: true, align: 'left' });
+          wsMonth.mergeCells(2, 1, 2, 4);
+          setCell(wsMonth, 2, 1, 'PHÒNG QUẢN LÝ KỸ THUẬT', { bold: true, align: 'left' });
+          wsMonth.mergeCells(1, 5, 1, 8);
+          setCell(wsMonth, 1, 5, 'VƯƠNG QUỐC CAMPUCHIA', { bold: true, align: 'center' });
+          wsMonth.mergeCells(2, 5, 2, 8);
+          setCell(wsMonth, 2, 5, 'Dân Tộc - Tôn Giáo - Quốc Vương', { align: 'center' });
+
+          wsMonth.mergeCells(4, 1, 4, 8);
+          setCell(wsMonth, 4, 1, `BÁO CÁO LƯỢNG MƯA THÁNG ${mSel} NĂM ${y}`, { bold: true, size: 13, align: 'center' });
+          wsMonth.getRow(4).height = 24;
+
+          wsMonth.mergeCells(5, 1, 5, 8);
+          setCell(wsMonth, 5, 1, 'Đơn vị tính: mm', { italic: true, align: 'left' });
+
+          // Bảng dữ liệu Sheet 2 (ĐÓNG KHUNG)
+          const mTableStart = 6;
+          wsMonth.mergeCells(6, 1, 7, 1);
+          setCell(wsMonth, 6, 1, 'Ngày', { bold: true, fill: 'FFF1F5F9' });
+          wsMonth.mergeCells(6, 2, 6, 3);
+          setCell(wsMonth, 6, 2, 'ĐỘI 1', { bold: true, fill: 'FFF1F5F9' });
+          wsMonth.mergeCells(6, 4, 6, 5);
+          setCell(wsMonth, 6, 4, 'ĐỘI 2', { bold: true, fill: 'FFF1F5F9' });
+          wsMonth.mergeCells(6, 6, 6, 7);
+          setCell(wsMonth, 6, 6, 'ĐỘI 3', { bold: true, fill: 'FFF1F5F9' });
+          wsMonth.mergeCells(6, 8, 7, 8);
+          setCell(wsMonth, 6, 8, 'Cộng BQ CTY', { bold: true, fill: 'FFE0F2FE', wrap: true });
+
+          setCell(wsMonth, 7, 2, 'Lượng mưa', { bold: true, size: 10, fill: 'FFF8FAFC' });
+          setCell(wsMonth, 7, 3, 'Thời gian mưa', { bold: true, size: 10, fill: 'FFF8FAFC' });
+          setCell(wsMonth, 7, 4, 'Lượng mưa', { bold: true, size: 10, fill: 'FFF8FAFC' });
+          setCell(wsMonth, 7, 5, 'Thời gian mưa', { bold: true, size: 10, fill: 'FFF8FAFC' });
+          setCell(wsMonth, 7, 6, 'Lượng mưa', { bold: true, size: 10, fill: 'FFF8FAFC' });
+          setCell(wsMonth, 7, 7, 'Thời gian mưa', { bold: true, size: 10, fill: 'FFF8FAFC' });
+          wsMonth.getRow(6).height = 20;
+          wsMonth.getRow(7).height = 20;
+
+          let mRow = 8;
+          for (let d = 1; d <= 31; d++) {
+            const e = this.getDayEntry(y, mSel, d);
+            if (!this.hasEntryData(e)) continue;
+            const avg = this.calcDayAvg(e);
+            setCell(wsMonth, mRow, 1, d, { bold: true });
+            setCell(wsMonth, mRow, 2, e.d1[0] > 0 ? this.fmtRawNum(e.d1[0]) : '', { numFmt: '0.##' });
+            setCell(wsMonth, mRow, 3, e.d1[1] || '');
+            setCell(wsMonth, mRow, 4, e.d2[0] > 0 ? this.fmtRawNum(e.d2[0]) : '', { numFmt: '0.##' });
+            setCell(wsMonth, mRow, 5, e.d2[1] || '');
+            setCell(wsMonth, mRow, 6, e.d3[0] > 0 ? this.fmtRawNum(e.d3[0]) : '', { numFmt: '0.##' });
+            setCell(wsMonth, mRow, 7, e.d3[1] || '');
+            setCell(wsMonth, mRow, 8, this.fmtRawNum(avg), { bold: true, fill: 'FFF0F9FF', numFmt: '0.##' });
+            wsMonth.getRow(mRow).height = 19;
+            mRow++;
+          }
+
+          if (mRow === 8) {
+            wsMonth.mergeCells(8, 1, 8, 8);
+            setCell(wsMonth, 8, 1, `Không có ngày nào có dữ liệu mưa trong Tháng ${mSel}/${y}`, { italic: true });
+            wsMonth.getRow(8).height = 20;
+            mRow = 9;
+          }
+
+          setCell(wsMonth, mRow, 1, 'Cộng', { bold: true, fill: 'FFECFDF5' });
+          setCell(wsMonth, mRow, 2, this.fmtRawNum(mStatsSel.sumD1), { bold: true, fill: 'FFECFDF5', numFmt: '0.##' });
+          setCell(wsMonth, mRow, 3, '', { fill: 'FFECFDF5' });
+          setCell(wsMonth, mRow, 4, this.fmtRawNum(mStatsSel.sumD2), { bold: true, fill: 'FFECFDF5', numFmt: '0.##' });
+          setCell(wsMonth, mRow, 5, '', { fill: 'FFECFDF5' });
+          setCell(wsMonth, mRow, 6, this.fmtRawNum(mStatsSel.sumD3), { bold: true, fill: 'FFECFDF5', numFmt: '0.##' });
+          setCell(wsMonth, mRow, 7, '', { fill: 'FFECFDF5' });
+          setCell(wsMonth, mRow, 8, this.fmtRawNum(mStatsSel.avgCompany), { bold: true, fill: 'FFECFDF5', numFmt: '0.##' });
+          wsMonth.getRow(mRow).height = 20;
+
+          const mDaysRow = mRow + 1;
+          wsMonth.mergeCells(mDaysRow, 1, mDaysRow, 7);
+          setCell(wsMonth, mDaysRow, 1, `Số ngày mưa trong tháng ${mSel}`, { bold: true, fill: 'FFFFFBEB' });
+          setCell(wsMonth, mDaysRow, 8, mStatsSel.rainDays, { bold: true, fill: 'FFFFFBEB', numFmt: '0' });
+          wsMonth.getRow(mDaysRow).height = 20;
+
+          applyTableBorders(wsMonth, mTableStart, mDaysRow, 1, 8);
+
+          // Chữ ký Sheet 2 (KHÔNG đóng khung)
+          const mSigRow = mDaysRow + 2;
+          wsMonth.mergeCells(mSigRow, 5, mSigRow, 8);
+          setCell(wsMonth, mSigRow, 5, `Kratie, ngày ...... tháng ...... năm ${y}`, { italic: true, align: 'center' });
+          wsMonth.mergeCells(mSigRow + 1, 1, mSigRow + 1, 4);
+          setCell(wsMonth, mSigRow + 1, 1, 'LẬP BIỂU', { bold: true, align: 'center' });
+          wsMonth.mergeCells(mSigRow + 1, 5, mSigRow + 1, 8);
+          setCell(wsMonth, mSigRow + 1, 5, 'TP.QLKT', { bold: true, align: 'center' });
+          wsMonth.mergeCells(mSigRow + 4, 1, mSigRow + 4, 4);
+          setCell(wsMonth, mSigRow + 4, 1, this.meta.lapBieu || '', { bold: true, align: 'center' });
+          wsMonth.mergeCells(mSigRow + 4, 5, mSigRow + 4, 8);
+          setCell(wsMonth, mSigRow + 4, 5, this.meta.truongPhong || '', { bold: true, align: 'center' });
+
+          // ==================== SHEET 3: Nam_<y> ====================
+          const ws2 = wb.addWorksheet(`Nam_${y}`);
+          const totalYearCols = 1 + 12 * 7 + 4; // 89 cột
+          ws2.getColumn(1).width = 11;
+          for (let m = 1; m <= 12; m++) {
+            const base = 2 + (m - 1) * 7;
+            ws2.getColumn(base).width = 10;
+            ws2.getColumn(base + 1).width = 13;
+            ws2.getColumn(base + 2).width = 10;
+            ws2.getColumn(base + 3).width = 13;
+            ws2.getColumn(base + 4).width = 10;
+            ws2.getColumn(base + 5).width = 13;
+            ws2.getColumn(base + 6).width = 12;
+          }
+          const ySumBase = 2 + 12 * 7;
+          ws2.getColumn(ySumBase).width = 11;
+          ws2.getColumn(ySumBase + 1).width = 11;
+          ws2.getColumn(ySumBase + 2).width = 11;
+          ws2.getColumn(ySumBase + 3).width = 13;
+
+          // Phần tiêu đề Sheet 3 (KHÔNG đóng khung)
+          ws2.mergeCells(1, 1, 1, 6);
+          setCell(ws2, 1, 1, 'CÔNG TY TNHH PTCS ĐỒNG NAI KRATIE', { bold: true, align: 'left' });
+          ws2.mergeCells(2, 1, 2, 6);
+          setCell(ws2, 2, 1, 'PHÒNG QUẢN LÝ KỸ THUẬT', { bold: true, align: 'left' });
+          ws2.mergeCells(1, 11, 1, 16);
+          setCell(ws2, 1, 11, 'VƯƠNG QUỐC CAMPUCHIA', { bold: true, align: 'center' });
+          ws2.mergeCells(2, 11, 2, 16);
+          setCell(ws2, 2, 11, 'Dân Tộc - Tôn Giáo - Quốc Vương', { align: 'center' });
+
+          ws2.mergeCells(4, 1, 4, 16);
+          setCell(ws2, 4, 1, `TỔNG HỢP LƯỢNG MƯA QUA CÁC THÁNG NĂM ${y}`, { bold: true, size: 13, align: 'center' });
+          ws2.getRow(4).height = 24;
+
+          ws2.mergeCells(5, 1, 5, 6);
+          setCell(ws2, 5, 1, 'Đơn vị tính: mm', { italic: true, align: 'left' });
+
+          // Bảng dữ liệu Sheet 3 (ĐÓNG KHUNG)
+          const yTableStart = 6;
+          ws2.mergeCells(6, 1, 8, 1);
+          setCell(ws2, 6, 1, 'Ngày', { bold: true, fill: 'FFF1F5F9' });
+
+          for (let m = 1; m <= 12; m++) {
+            const base = 2 + (m - 1) * 7;
+            ws2.mergeCells(6, base, 6, base + 6);
+            setCell(ws2, 6, base, `Tháng ${m}`, { bold: true, fill: 'FFF1F5F9' });
+
+            ws2.mergeCells(7, base, 7, base + 1);
+            setCell(ws2, 7, base, 'ĐỘI 1', { bold: true, size: 10, fill: 'FFF8FAFC' });
+            ws2.mergeCells(7, base + 2, 7, base + 3);
+            setCell(ws2, 7, base + 2, 'ĐỘI 2', { bold: true, size: 10, fill: 'FFF8FAFC' });
+            ws2.mergeCells(7, base + 4, 7, base + 5);
+            setCell(ws2, 7, base + 4, 'ĐỘI 3', { bold: true, size: 10, fill: 'FFF8FAFC' });
+            ws2.mergeCells(7, base + 6, 8, base + 6);
+            setCell(ws2, 7, base + 6, 'Cộng BQ CTY', { bold: true, size: 10, fill: 'FFE0F2FE', wrap: true });
+
+            setCell(ws2, 8, base, 'Lượng mưa', { bold: true, size: 10, fill: 'FFF8FAFC', wrap: true });
+            setCell(ws2, 8, base + 1, 'Thời gian mưa', { bold: true, size: 10, fill: 'FFF8FAFC', wrap: true });
+            setCell(ws2, 8, base + 2, 'Lượng mưa', { bold: true, size: 10, fill: 'FFF8FAFC', wrap: true });
+            setCell(ws2, 8, base + 3, 'Thời gian mưa', { bold: true, size: 10, fill: 'FFF8FAFC', wrap: true });
+            setCell(ws2, 8, base + 4, 'Lượng mưa', { bold: true, size: 10, fill: 'FFF8FAFC', wrap: true });
+            setCell(ws2, 8, base + 5, 'Thời gian mưa', { bold: true, size: 10, fill: 'FFF8FAFC', wrap: true });
+          }
+
+          ws2.mergeCells(6, ySumBase, 6, ySumBase + 3);
+          setCell(ws2, 6, ySumBase, 'Tổng lượng mưa cả năm', { bold: true, fill: 'FFD1FAE5' });
+          ws2.mergeCells(7, ySumBase, 8, ySumBase);
+          setCell(ws2, 7, ySumBase, 'ĐỘI 1', { bold: true, size: 10, fill: 'FFECFDF5' });
+          ws2.mergeCells(7, ySumBase + 1, 8, ySumBase + 1);
+          setCell(ws2, 7, ySumBase + 1, 'ĐỘI 2', { bold: true, size: 10, fill: 'FFECFDF5' });
+          ws2.mergeCells(7, ySumBase + 2, 8, ySumBase + 2);
+          setCell(ws2, 7, ySumBase + 2, 'ĐỘI 3', { bold: true, size: 10, fill: 'FFECFDF5' });
+          ws2.mergeCells(7, ySumBase + 3, 8, ySumBase + 3);
+          setCell(ws2, 7, ySumBase + 3, 'Cộng BQ CTY', { bold: true, size: 10, fill: 'FFD1FAE5', wrap: true });
+
+          ws2.getRow(6).height = 20;
+          ws2.getRow(7).height = 20;
+          ws2.getRow(8).height = 22;
+
+          let yRow = 9;
+          const activeDays = this.getYearActiveDays(y);
+          activeDays.forEach(d => {
+            setCell(ws2, yRow, 1, d, { bold: true });
+            let yd1 = 0, yd2 = 0, yd3 = 0;
+            for (let m = 1; m <= 12; m++) {
+              const base = 2 + (m - 1) * 7;
+              const e = this.getDayEntry(y, m, d);
+              const avg = this.calcDayAvg(e);
+              yd1 += e.d1[0];
+              yd2 += e.d2[0];
+              yd3 += e.d3[0];
+              setCell(ws2, yRow, base, e.d1[0] > 0 ? this.fmtRawNum(e.d1[0]) : '', { numFmt: '0.##' });
+              setCell(ws2, yRow, base + 1, e.d1[1] || '');
+              setCell(ws2, yRow, base + 2, e.d2[0] > 0 ? this.fmtRawNum(e.d2[0]) : '', { numFmt: '0.##' });
+              setCell(ws2, yRow, base + 3, e.d2[1] || '');
+              setCell(ws2, yRow, base + 4, e.d3[0] > 0 ? this.fmtRawNum(e.d3[0]) : '', { numFmt: '0.##' });
+              setCell(ws2, yRow, base + 5, e.d3[1] || '');
+              setCell(ws2, yRow, base + 6, this.fmtRawNum(avg), { bold: true, fill: 'FFF0F9FF', numFmt: '0.##' });
+            }
+            setCell(ws2, yRow, ySumBase, this.fmtRawNum(yd1), { bold: true, numFmt: '0.##' });
+            setCell(ws2, yRow, ySumBase + 1, this.fmtRawNum(yd2), { bold: true, numFmt: '0.##' });
+            setCell(ws2, yRow, ySumBase + 2, this.fmtRawNum(yd3), { bold: true, numFmt: '0.##' });
+            setCell(ws2, yRow, ySumBase + 3, this.fmtRawNum((yd1 + yd2 + yd3) / 3), { bold: true, fill: 'FFECFDF5', numFmt: '0.##' });
+            ws2.getRow(yRow).height = 19;
+            yRow++;
+          });
+
+          if (yRow === 9) {
+            ws2.mergeCells(9, 1, 9, totalYearCols);
+            setCell(ws2, 9, 1, `Chưa có dữ liệu mưa trong năm ${y}`, { italic: true, align: 'left' });
+            ws2.getRow(9).height = 20;
+            yRow = 10;
+          }
+
+          setCell(ws2, yRow, 1, 'Cộng', { bold: true, fill: 'FFECFDF5' });
+          for (let m = 1; m <= 12; m++) {
+            const base = 2 + (m - 1) * 7;
+            const ms = yStats.months[m - 1];
+            setCell(ws2, yRow, base, this.fmtRawNum(ms.sumD1), { bold: true, fill: 'FFECFDF5', numFmt: '0.##' });
+            setCell(ws2, yRow, base + 1, '', { fill: 'FFECFDF5' });
+            setCell(ws2, yRow, base + 2, this.fmtRawNum(ms.sumD2), { bold: true, fill: 'FFECFDF5', numFmt: '0.##' });
+            setCell(ws2, yRow, base + 3, '', { fill: 'FFECFDF5' });
+            setCell(ws2, yRow, base + 4, this.fmtRawNum(ms.sumD3), { bold: true, fill: 'FFECFDF5', numFmt: '0.##' });
+            setCell(ws2, yRow, base + 5, '', { fill: 'FFECFDF5' });
+            setCell(ws2, yRow, base + 6, this.fmtRawNum(ms.avgCompany), { bold: true, fill: 'FFECFDF5', numFmt: '0.##' });
+          }
+          setCell(ws2, yRow, ySumBase, this.fmtRawNum(yStats.totalD1), { bold: true, fill: 'FFECFDF5', numFmt: '0.##' });
+          setCell(ws2, yRow, ySumBase + 1, this.fmtRawNum(yStats.totalD2), { bold: true, fill: 'FFECFDF5', numFmt: '0.##' });
+          setCell(ws2, yRow, ySumBase + 2, this.fmtRawNum(yStats.totalD3), { bold: true, fill: 'FFECFDF5', numFmt: '0.##' });
+          setCell(ws2, yRow, ySumBase + 3, this.fmtRawNum(yStats.totalRain), { bold: true, fill: 'FFECFDF5', numFmt: '0.##' });
+          ws2.getRow(yRow).height = 20;
+
+          const yDaysRow = yRow + 1;
+          setCell(ws2, yDaysRow, 1, 'Số ngày mưa', { bold: true, fill: 'FFFFFBEB' });
+          for (let m = 1; m <= 12; m++) {
+            const base = 2 + (m - 1) * 7;
+            const ms = yStats.months[m - 1];
+            ws2.mergeCells(yDaysRow, base, yDaysRow, base + 5);
+            setCell(ws2, yDaysRow, base, '', { fill: 'FFFFFBEB' });
+            setCell(ws2, yDaysRow, base + 6, ms.rainDays, { bold: true, fill: 'FFFFFBEB', numFmt: '0' });
+          }
+          ws2.mergeCells(yDaysRow, ySumBase, yDaysRow, ySumBase + 2);
+          setCell(ws2, yDaysRow, ySumBase, '', { fill: 'FFFFFBEB' });
+          setCell(ws2, yDaysRow, ySumBase + 3, yStats.totalDays, { bold: true, fill: 'FFFFFBEB', numFmt: '0' });
+          ws2.getRow(yDaysRow).height = 20;
+
+          applyTableBorders(ws2, yTableStart, yDaysRow, 1, totalYearCols);
+
+          // Chữ ký Sheet 3 (KHÔNG đóng khung)
+          const ySigRow = yDaysRow + 2;
+          ws2.mergeCells(ySigRow, 11, ySigRow, 16);
+          setCell(ws2, ySigRow, 11, `Kratie, ngày ...... tháng ...... năm ${y}`, { italic: true, align: 'center' });
+          ws2.mergeCells(ySigRow + 1, 2, ySigRow + 1, 7);
+          setCell(ws2, ySigRow + 1, 2, 'LẬP BIỂU', { bold: true, align: 'center' });
+          ws2.mergeCells(ySigRow + 1, 11, ySigRow + 1, 16);
+          setCell(ws2, ySigRow + 1, 11, 'TP.QLKT', { bold: true, align: 'center' });
+          ws2.mergeCells(ySigRow + 4, 2, ySigRow + 4, 7);
+          setCell(ws2, ySigRow + 4, 2, this.meta.lapBieu || '', { bold: true, align: 'center' });
+          ws2.mergeCells(ySigRow + 4, 11, ySigRow + 4, 16);
+          setCell(ws2, ySigRow + 4, 11, this.meta.truongPhong || '', { bold: true, align: 'center' });
+
+          const buffer = await wb.xlsx.writeBuffer();
+          const blob = new Blob([buffer], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+          });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = fileName;
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+          this.notify(`Đã xuất file Excel: ${fileName}`, 'success');
+          return;
+        } catch (err) {
+          console.error('Lỗi xuất Excel lượng mưa với ExcelJS, chuyển sang dự phòng SheetJS:', err);
+        }
+      }
+
       if (typeof XLSX === 'undefined') {
-        this.notify('Thư viện SheetJS chưa sẵn sàng!', 'error');
+        this.notify('Thư viện xuất Excel chưa sẵn sàng!', 'error');
         return;
       }
 
       const wb = XLSX.utils.book_new();
-      const years = this.getSortedYears();
-      const statsByYear = {};
-      years.forEach(y => { statsByYear[y] = this.calcYearStats(y); });
 
       // Sheet 1: Tổng hợp qua các năm
       const s1 = [
@@ -1321,21 +1774,21 @@
         ['', 'Thời điểm', 'Nội dung', 'ĐVT', ...years]
       ];
       for (let m = 1; m <= 12; m++) {
-        s1.push(['', `Tháng ${m}`, 'Lượng mưa', 'mm', ...years.map(y => this.fmtRawNum(statsByYear[y].months[m - 1].avgCompany))]);
-        s1.push(['', '', 'Số ngày mưa', 'ngày', ...years.map(y => statsByYear[y].months[m - 1].rainDays)]);
+        s1.push(['', `Tháng ${m}`, 'Lượng mưa', 'mm', ...years.map(yr => this.fmtRawNum(statsByYear[yr].months[m - 1].avgCompany))]);
+        s1.push(['', '', 'Số ngày mưa', 'ngày', ...years.map(yr => statsByYear[yr].months[m - 1].rainDays)]);
       }
-      s1.push(['', 'Cộng năm', 'Lượng mưa', 'mm', ...years.map(y => this.fmtRawNum(statsByYear[y].totalRain))]);
-      s1.push(['', '', 'Số ngày mưa', 'ngày', ...years.map(y => statsByYear[y].totalDays)]);
+      s1.push(['', 'Cộng năm', 'Lượng mưa', 'mm', ...years.map(yr => this.fmtRawNum(statsByYear[yr].totalRain))]);
+      s1.push(['', '', 'Số ngày mưa', 'ngày', ...years.map(yr => statsByYear[yr].totalDays)]);
       s1.push([]);
       s1.push(['', '* Tổng hợp hàng quý']);
       s1.push(['', 'Thời điểm', 'Nội dung', 'ĐVT', ...years]);
       for (let q = 0; q < 4; q++) {
         const qName = statsByYear[years[0]].quarters[q].label;
-        s1.push(['', qName, 'Lượng mưa', 'mm', ...years.map(y => this.fmtRawNum(statsByYear[y].quarters[q].rain))]);
-        s1.push(['', '', 'Số ngày mưa', 'ngày', ...years.map(y => statsByYear[y].quarters[q].days)]);
+        s1.push(['', qName, 'Lượng mưa', 'mm', ...years.map(yr => this.fmtRawNum(statsByYear[yr].quarters[q].rain))]);
+        s1.push(['', '', 'Số ngày mưa', 'ngày', ...years.map(yr => statsByYear[yr].quarters[q].days)]);
       }
-      s1.push(['', 'Cộng năm', 'Lượng mưa', 'mm', ...years.map(y => this.fmtRawNum(statsByYear[y].totalRain))]);
-      s1.push(['', '', 'Số ngày mưa', 'ngày', ...years.map(y => statsByYear[y].totalDays)]);
+      s1.push(['', 'Cộng năm', 'Lượng mưa', 'mm', ...years.map(yr => this.fmtRawNum(statsByYear[yr].totalRain))]);
+      s1.push(['', '', 'Số ngày mưa', 'ngày', ...years.map(yr => statsByYear[yr].totalDays)]);
       s1.push([]);
       s1.push(['', '', '', '', '', 'TP.QUẢN LÝ KỸ THUẬT']);
       s1.push([]);
@@ -1346,10 +1799,6 @@
       XLSX.utils.book_append_sheet(wb, ws1, 'TongHopCacNam');
 
       // Sheet 2: Chi tiết tháng đang chọn (chỉ xuất các ngày có dữ liệu)
-      const y = this.selectedYear;
-      const mSel = this.selectedMonth;
-      const yStats = statsByYear[y];
-      const mStatsSel = yStats.months[mSel - 1];
       const sMonth = [
         ['CÔNG TY TNHH PTCS ĐỒNG NAI KRATIE', '', '', '', '', '', 'VƯƠNG QUỐC CAMPUCHIA'],
         ['PHÒNG QUẢN LÝ KỸ THUẬT', '', '', '', '', '', 'Dân Tộc - Tôn Giáo - Quốc Vương'],
@@ -1444,7 +1893,6 @@
       const ws2 = XLSX.utils.aoa_to_sheet(s2);
       XLSX.utils.book_append_sheet(wb, ws2, `Nam_${y}`);
 
-      const fileName = `DNKC_BaoCaoLuongMua_${y}.xlsx`;
       XLSX.writeFile(wb, fileName);
       this.notify(`Đã xuất file Excel: ${fileName}`, 'success');
     }

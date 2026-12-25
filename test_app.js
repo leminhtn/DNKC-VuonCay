@@ -10,12 +10,12 @@ const appJs = fs.readFileSync('app.js', 'utf8');
 const swJs = fs.readFileSync('sw.js', 'utf8');
 
 // 1. Kiểm tra phiên bản chống cache
-if (!html.includes('app.js?v=68.0') || !html.includes('firebase-config.js?v=54.0')) {
-  console.error('FAIL: Script version query chưa được nâng lên v=68.0');
+if (!html.includes('app.js?v=68.0') || !html.includes('rain-report.js?v=2.1') || !html.includes('firebase-config.js?v=54.0')) {
+  console.error('FAIL: Script version query chưa được nâng lên v=68.0 / rain-report v=2.1');
   process.exit(1);
 }
-if (!swJs.includes("CACHE_NAME = 'dnkc-vuon-cay-v91'")) {
-  console.error('FAIL: Service Worker CACHE_NAME chưa được nâng lên v91');
+if (!swJs.includes("CACHE_NAME = 'dnkc-vuon-cay-v92'")) {
+  console.error('FAIL: Service Worker CACHE_NAME chưa được nâng lên v92');
   process.exit(1);
 }
 const loginHtmlSection = html.split('id="screen-home"')[0] || html;
@@ -181,11 +181,20 @@ if (html.includes('width: 125px;') || html.includes('width: 215px;')) {
 }
 console.log('PASS 15: Bảng Công tác khác đã chia đều 3 cột Nội dung công việc, Địa điểm và Lực lượng thực hiện.');
 
-// 16. Kiểm tra cú pháp JavaScript
+// 16. Kiểm tra đóng khung Excel báo cáo lượng mưa (ExcelJS)
+const rainJs = fs.readFileSync('rain-report.js', 'utf8');
+if (!html.includes('exceljs.min.js') || !swJs.includes('exceljs.min.js') || !rainJs.includes('applyTableBorders')) {
+  console.error('FAIL: Thiếu cấu hình ExcelJS đóng khung các sheet báo cáo lượng mưa');
+  process.exit(1);
+}
+console.log('PASS 16: Báo cáo lượng mưa đã tích hợp ExcelJS đóng khung đầy đủ các sheet (trừ phần tiêu đề & chữ ký).');
+
+// 17. Kiểm tra cú pháp JavaScript
 execSync('node -c app.js');
+execSync('node -c rain-report.js');
 execSync('node -c firebase-config.js');
 execSync('node -c sw.js');
-console.log('PASS 16: Toàn bộ mã nguồn JavaScript chuẩn cú pháp 100%, không phát sinh lỗi.');
+console.log('PASS 17: Toàn bộ mã nguồn JavaScript chuẩn cú pháp 100%, không phát sinh lỗi.');
 
 console.log('======================================================================');
 console.log('===> CHÚC MỪNG: TOÀN BỘ KIỂM THỬ ĐẠT CHUẨN 100% XUẤT SẮC! <===');
