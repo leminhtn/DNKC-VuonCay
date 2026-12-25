@@ -20,139 +20,145 @@
 
   // Định nghĩa chuẩn 98 trường dữ liệu kỹ thuật của từng Thửa (khớp 100% cột D..DF của sheet "Chi tiết Vụ Hè thu")
   const PARCEL_FIELDS = [
-    // Nhóm nền diện tích (Cols D..H)
-    { col: 3, coord: 'D', key: 'dtUi', group: 'land', groupTitle: 'Diện tích nền', label: 'DT ủi (ha)', short: 'DT ủi', type: 'num' },
-    { col: 4, coord: 'E', key: 'dtTrong', group: 'land', groupTitle: 'Diện tích nền', label: 'DT trồng 2026 (ha)', short: 'DT trồng', type: 'num' },
-    { col: 5, coord: 'F', key: 'mi2025', group: 'land', groupTitle: 'Diện tích nền', label: 'Mì 2025 chưa TH (ha)', short: 'Mì 2025', type: 'num' },
-    { col: 6, coord: 'G', key: '_datTrong', group: 'land', groupTitle: 'Diện tích nền', label: 'Đất trống (ha)', short: 'Đất trống', type: 'calc_empty' },
-    { col: 7, coord: 'H', key: 'ngapUng', group: 'land', groupTitle: 'Diện tích nền', label: 'Ngập úng (ha)', short: 'Ngập úng', type: 'num' },
-    // 1. Ủi dọn đất trước cày (Cols I..L)
-    { col: 8, coord: 'I', key: 'ui1', group: 'land', groupTitle: 'Ủi dọn đất trước cày', label: 'Ủi lần 1 (ha)', short: 'Ủi L1', type: 'num' },
-    { col: 9, coord: 'J', key: 'ui1_d', group: 'land', groupTitle: 'Ủi dọn đất trước cày', label: 'Ngày Ủi L1', short: 'Ngày', type: 'date' },
-    { col: 10, coord: 'K', key: 'ui2', group: 'land', groupTitle: 'Ủi dọn đất trước cày', label: 'Ủi lần 2 (ha)', short: 'Ủi L2', type: 'num' },
-    { col: 11, coord: 'L', key: 'ui2_d', group: 'land', groupTitle: 'Ủi dọn đất trước cày', label: 'Ngày Ủi L2', short: 'Ngày', type: 'date' },
+    // Nhóm nền diện tích + 1. Ủi dọn đất trước cày (Cols D..L)
+    { col: 3, coord: 'D', key: 'dtUi', group: 'stage_1', groupTitle: 'Diện tích nền', label: 'DT ủi (ha)', short: 'DT ủi', type: 'num' },
+    { col: 4, coord: 'E', key: 'dtTrong', group: 'stage_1', groupTitle: 'Diện tích nền', label: 'DT trồng 2026 (ha)', short: 'DT trồng', type: 'num' },
+    { col: 5, coord: 'F', key: 'mi2025', group: 'stage_1', groupTitle: 'Diện tích nền', label: 'Mì 2025 chưa TH (ha)', short: 'Mì 2025', type: 'num' },
+    { col: 6, coord: 'G', key: '_datTrong', group: 'stage_1', groupTitle: 'Diện tích nền', label: 'Đất trống (ha)', short: 'Đất trống', type: 'calc_empty' },
+    { col: 7, coord: 'H', key: 'ngapUng', group: 'stage_1', groupTitle: 'Diện tích nền', label: 'Ngập úng (ha)', short: 'Ngập úng', type: 'num' },
+    { col: 8, coord: 'I', key: 'ui1', group: 'stage_1', groupTitle: '1. Ủi dọn đất trước cày', label: 'Ủi lần 1 (ha)', short: 'Ủi L1', type: 'num' },
+    { col: 9, coord: 'J', key: 'ui1_d', group: 'stage_1', groupTitle: '1. Ủi dọn đất trước cày', label: 'Ngày Ủi L1', short: 'Ngày', type: 'date' },
+    { col: 10, coord: 'K', key: 'ui2', group: 'stage_1', groupTitle: '1. Ủi dọn đất trước cày', label: 'Ủi lần 2 (ha)', short: 'Ủi L2', type: 'num' },
+    { col: 11, coord: 'L', key: 'ui2_d', group: 'stage_1', groupTitle: '1. Ủi dọn đất trước cày', label: 'Ngày Ủi L2', short: 'Ngày', type: 'date' },
     // 2. Phun cỏ trước cày (Cols M..P)
-    { col: 12, coord: 'M', key: 'phunTruocCay', group: 'plow', groupTitle: 'Phun cỏ trước cày', label: 'Phun cỏ trước cày (ha)', short: 'Phun TC', type: 'num' },
-    { col: 13, coord: 'N', key: 'phunTruocCay_d', group: 'plow', groupTitle: 'Phun cỏ trước cày', label: 'Ngày phun TC', short: 'Ngày', type: 'date' },
-    { col: 14, coord: 'O', key: 'phunTruocCay_loai', group: 'plow', groupTitle: 'Phun cỏ trước cày', label: 'Loại thuốc', short: 'Loại thuốc', type: 'str' },
-    { col: 15, coord: 'P', key: 'phunTruocCay_lit', group: 'plow', groupTitle: 'Phun cỏ trước cày', label: 'Lượng thuốc (lít)', short: 'Lít', type: 'num' },
+    { col: 12, coord: 'M', key: 'phunTruocCay', group: 'stage_2', groupTitle: '2. Phun cỏ trước cày', label: 'Phun cỏ trước cày (ha)', short: 'Phun TC', type: 'num' },
+    { col: 13, coord: 'N', key: 'phunTruocCay_d', group: 'stage_2', groupTitle: '2. Phun cỏ trước cày', label: 'Ngày phun TC', short: 'Ngày', type: 'date' },
+    { col: 14, coord: 'O', key: 'phunTruocCay_loai', group: 'stage_2', groupTitle: '2. Phun cỏ trước cày', label: 'Loại thuốc', short: 'Loại thuốc', type: 'str' },
+    { col: 15, coord: 'P', key: 'phunTruocCay_lit', group: 'stage_2', groupTitle: '2. Phun cỏ trước cày', label: 'Lượng thuốc (lít)', short: 'Lít', type: 'num' },
     // 3. Cày 3 chảo (Cols Q..V)
-    { col: 16, coord: 'Q', key: 'cay1', group: 'plow', groupTitle: 'Cày 3 chảo', label: 'Cày 3 chảo lần 1 (ha)', short: 'Cày L1', type: 'num' },
-    { col: 17, coord: 'R', key: 'cay1_d', group: 'plow', groupTitle: 'Cày 3 chảo', label: 'Ngày Cày L1', short: 'Ngày', type: 'date' },
-    { col: 18, coord: 'S', key: 'cay2', group: 'plow', groupTitle: 'Cày 3 chảo', label: 'Cày 3 chảo lần 2 (ha)', short: 'Cày L2', type: 'num' },
-    { col: 19, coord: 'T', key: 'cay2_d', group: 'plow', groupTitle: 'Cày 3 chảo', label: 'Ngày Cày L2', short: 'Ngày', type: 'date' },
-    { col: 20, coord: 'U', key: 'cay3', group: 'plow', groupTitle: 'Cày 3 chảo', label: 'Cày 3 chảo lần 3 (ha)', short: 'Cày L3', type: 'num' },
-    { col: 21, coord: 'V', key: 'cay3_d', group: 'plow', groupTitle: 'Cày 3 chảo', label: 'Ngày Cày L3', short: 'Ngày', type: 'date' },
+    { col: 16, coord: 'Q', key: 'cay1', group: 'stage_3', groupTitle: '3. Cày 3 chảo', label: 'Cày 3 chảo lần 1 (ha)', short: 'Cày L1', type: 'num' },
+    { col: 17, coord: 'R', key: 'cay1_d', group: 'stage_3', groupTitle: '3. Cày 3 chảo', label: 'Ngày Cày L1', short: 'Ngày', type: 'date' },
+    { col: 18, coord: 'S', key: 'cay2', group: 'stage_3', groupTitle: '3. Cày 3 chảo', label: 'Cày 3 chảo lần 2 (ha)', short: 'Cày L2', type: 'num' },
+    { col: 19, coord: 'T', key: 'cay2_d', group: 'stage_3', groupTitle: '3. Cày 3 chảo', label: 'Ngày Cày L2', short: 'Ngày', type: 'date' },
+    { col: 20, coord: 'U', key: 'cay3', group: 'stage_3', groupTitle: '3. Cày 3 chảo', label: 'Cày 3 chảo lần 3 (ha)', short: 'Cày L3', type: 'num' },
+    { col: 21, coord: 'V', key: 'cay3_d', group: 'stage_3', groupTitle: '3. Cày 3 chảo', label: 'Ngày Cày L3', short: 'Ngày', type: 'date' },
     // 4. Úp luống (Cols W..Z)
-    { col: 22, coord: 'W', key: 'upCoLot', group: 'plow', groupTitle: 'Úp luống', label: 'Úp luống có bón lót (ha)', short: 'Úp có lót', type: 'num' },
-    { col: 23, coord: 'X', key: 'upCoLot_d', group: 'plow', groupTitle: 'Úp luống', label: 'Ngày úp có lót', short: 'Ngày', type: 'date' },
-    { col: 24, coord: 'Y', key: 'upKhongLot', group: 'plow', groupTitle: 'Úp luống', label: 'Úp luống không bón lót (ha)', short: 'Úp K.lót', type: 'num' },
-    { col: 25, coord: 'Z', key: 'upKhongLot_d', group: 'plow', groupTitle: 'Úp luống', label: 'Ngày úp K.lót', short: 'Ngày', type: 'date' },
-    // 5. Trồng mới & 6. Trồng dặm (Cols AA..AF)
-    { col: 26, coord: 'AA', key: 'trongMoi', group: 'plant', groupTitle: 'Công tác trồng mới', label: 'Công tác trồng mới (ha)', short: 'Trồng mới', type: 'num' },
-    { col: 27, coord: 'AB', key: 'trongMoi_d', group: 'plant', groupTitle: 'Công tác trồng mới', label: 'Ngày trồng mới', short: 'Ngày', type: 'date' },
-    { col: 28, coord: 'AC', key: 'giong', group: 'plant', groupTitle: 'Công tác trồng mới', label: 'Giống mì', short: 'Giống', type: 'str' },
-    { col: 29, coord: 'AD', key: 'trongDam', group: 'plant', groupTitle: 'Công tác trồng dặm', label: 'Công tác trồng dặm (ha)', short: 'Trồng dặm', type: 'num' },
-    { col: 30, coord: 'AE', key: 'trongDam_d', group: 'plant', groupTitle: 'Công tác trồng dặm', label: 'Ngày trồng dặm', short: 'Ngày', type: 'date' },
-    { col: 31, coord: 'AF', key: 'trongDam_cong', group: 'plant', groupTitle: 'Công tác trồng dặm', label: 'Công trồng dặm', short: 'Công', type: 'num' },
+    { col: 22, coord: 'W', key: 'upCoLot', group: 'stage_4', groupTitle: '4. Úp luống', label: 'Úp luống có bón lót (ha)', short: 'Úp có lót', type: 'num' },
+    { col: 23, coord: 'X', key: 'upCoLot_d', group: 'stage_4', groupTitle: '4. Úp luống', label: 'Ngày úp có lót', short: 'Ngày', type: 'date' },
+    { col: 24, coord: 'Y', key: 'upKhongLot', group: 'stage_4', groupTitle: '4. Úp luống', label: 'Úp luống không bón lót (ha)', short: 'Úp K.lót', type: 'num' },
+    { col: 25, coord: 'Z', key: 'upKhongLot_d', group: 'stage_4', groupTitle: '4. Úp luống', label: 'Ngày úp K.lót', short: 'Ngày', type: 'date' },
+    // 5. Trồng mới (Cols AA..AC)
+    { col: 26, coord: 'AA', key: 'trongMoi', group: 'stage_5', groupTitle: '5. Công tác trồng mới', label: 'Công tác trồng mới (ha)', short: 'Trồng mới', type: 'num' },
+    { col: 27, coord: 'AB', key: 'trongMoi_d', group: 'stage_5', groupTitle: '5. Công tác trồng mới', label: 'Ngày trồng mới', short: 'Ngày', type: 'date' },
+    { col: 28, coord: 'AC', key: 'giong', group: 'stage_5', groupTitle: '5. Công tác trồng mới', label: 'Giống mì', short: 'Giống', type: 'str' },
+    // 6. Trồng dặm (Cols AD..AF)
+    { col: 29, coord: 'AD', key: 'trongDam', group: 'stage_6', groupTitle: '6. Công tác trồng dặm', label: 'Công tác trồng dặm (ha)', short: 'Trồng dặm', type: 'num' },
+    { col: 30, coord: 'AE', key: 'trongDam_d', group: 'stage_6', groupTitle: '6. Công tác trồng dặm', label: 'Ngày trồng dặm', short: 'Ngày', type: 'date' },
+    { col: 31, coord: 'AF', key: 'trongDam_cong', group: 'stage_6', groupTitle: '6. Công tác trồng dặm', label: 'Công trồng dặm', short: 'Công', type: 'num' },
     // 7. Phòng trị bệnh L1..L3 (Cols AG..AU)
-    { col: 32, coord: 'AG', key: 'benh1', group: 'disease', groupTitle: 'Phòng trị bệnh Lần 1', label: 'Phun thuốc phòng trị bệnh L1 (ha)', short: 'Bệnh L1', type: 'num' },
-    { col: 33, coord: 'AH', key: 'benh1_d', group: 'disease', groupTitle: 'Phòng trị bệnh Lần 1', label: 'Ngày phun bệnh L1', short: 'Ngày', type: 'date' },
-    { col: 34, coord: 'AI', key: 'benh1_cong', group: 'disease', groupTitle: 'Phòng trị bệnh Lần 1', label: 'Công bệnh L1', short: 'Công', type: 'num' },
-    { col: 35, coord: 'AJ', key: 'benh1_loai', group: 'disease', groupTitle: 'Phòng trị bệnh Lần 1', label: 'Loại thuốc L1', short: 'Loại thuốc', type: 'str' },
-    { col: 36, coord: 'AK', key: 'benh1_lit', group: 'disease', groupTitle: 'Phòng trị bệnh Lần 1', label: 'Lượng thuốc L1 (lít)', short: 'Lít', type: 'num' },
-    { col: 37, coord: 'AL', key: 'benh2', group: 'disease', groupTitle: 'Phòng trị bệnh Lần 2', label: 'Phun thuốc phòng trị bệnh L2 (ha)', short: 'Bệnh L2', type: 'num' },
-    { col: 38, coord: 'AM', key: 'benh2_d', group: 'disease', groupTitle: 'Phòng trị bệnh Lần 2', label: 'Ngày phun bệnh L2', short: 'Ngày', type: 'date' },
-    { col: 39, coord: 'AN', key: 'benh2_cong', group: 'disease', groupTitle: 'Phòng trị bệnh Lần 2', label: 'Công bệnh L2', short: 'Công', type: 'num' },
-    { col: 40, coord: 'AO', key: 'benh2_loai', group: 'disease', groupTitle: 'Phòng trị bệnh Lần 2', label: 'Loại thuốc L2', short: 'Loại thuốc', type: 'str' },
-    { col: 41, coord: 'AP', key: 'benh2_lit', group: 'disease', groupTitle: 'Phòng trị bệnh Lần 2', label: 'Lượng thuốc L2 (lít)', short: 'Lít', type: 'num' },
-    { col: 42, coord: 'AQ', key: 'benh3', group: 'disease', groupTitle: 'Phòng trị bệnh Lần 3', label: 'Phun thuốc phòng trị bệnh L3 (ha)', short: 'Bệnh L3', type: 'num' },
-    { col: 43, coord: 'AR', key: 'benh3_d', group: 'disease', groupTitle: 'Phòng trị bệnh Lần 3', label: 'Ngày phun bệnh L3', short: 'Ngày', type: 'date' },
-    { col: 44, coord: 'AS', key: 'benh3_cong', group: 'disease', groupTitle: 'Phòng trị bệnh Lần 3', label: 'Công bệnh L3', short: 'Công', type: 'num' },
-    { col: 45, coord: 'AT', key: 'benh3_loai', group: 'disease', groupTitle: 'Phòng trị bệnh Lần 3', label: 'Loại thuốc L3', short: 'Loại thuốc', type: 'str' },
-    { col: 46, coord: 'AU', key: 'benh3_lit', group: 'disease', groupTitle: 'Phòng trị bệnh Lần 3', label: 'Lượng thuốc L3 (lít)', short: 'Lít', type: 'num' },
+    { col: 32, coord: 'AG', key: 'benh1', group: 'stage_7', groupTitle: 'Phòng trị bệnh Lần 1', label: 'Phun thuốc phòng trị bệnh L1 (ha)', short: 'Bệnh L1', type: 'num' },
+    { col: 33, coord: 'AH', key: 'benh1_d', group: 'stage_7', groupTitle: 'Phòng trị bệnh Lần 1', label: 'Ngày phun bệnh L1', short: 'Ngày', type: 'date' },
+    { col: 34, coord: 'AI', key: 'benh1_cong', group: 'stage_7', groupTitle: 'Phòng trị bệnh Lần 1', label: 'Công bệnh L1', short: 'Công', type: 'num' },
+    { col: 35, coord: 'AJ', key: 'benh1_loai', group: 'stage_7', groupTitle: 'Phòng trị bệnh Lần 1', label: 'Loại thuốc L1', short: 'Loại thuốc', type: 'str' },
+    { col: 36, coord: 'AK', key: 'benh1_lit', group: 'stage_7', groupTitle: 'Phòng trị bệnh Lần 1', label: 'Lượng thuốc L1 (lít)', short: 'Lít', type: 'num' },
+    { col: 37, coord: 'AL', key: 'benh2', group: 'stage_7', groupTitle: 'Phòng trị bệnh Lần 2', label: 'Phun thuốc phòng trị bệnh L2 (ha)', short: 'Bệnh L2', type: 'num' },
+    { col: 38, coord: 'AM', key: 'benh2_d', group: 'stage_7', groupTitle: 'Phòng trị bệnh Lần 2', label: 'Ngày phun bệnh L2', short: 'Ngày', type: 'date' },
+    { col: 39, coord: 'AN', key: 'benh2_cong', group: 'stage_7', groupTitle: 'Phòng trị bệnh Lần 2', label: 'Công bệnh L2', short: 'Công', type: 'num' },
+    { col: 40, coord: 'AO', key: 'benh2_loai', group: 'stage_7', groupTitle: 'Phòng trị bệnh Lần 2', label: 'Loại thuốc L2', short: 'Loại thuốc', type: 'str' },
+    { col: 41, coord: 'AP', key: 'benh2_lit', group: 'stage_7', groupTitle: 'Phòng trị bệnh Lần 2', label: 'Lượng thuốc L2 (lít)', short: 'Lít', type: 'num' },
+    { col: 42, coord: 'AQ', key: 'benh3', group: 'stage_7', groupTitle: 'Phòng trị bệnh Lần 3', label: 'Phun thuốc phòng trị bệnh L3 (ha)', short: 'Bệnh L3', type: 'num' },
+    { col: 43, coord: 'AR', key: 'benh3_d', group: 'stage_7', groupTitle: 'Phòng trị bệnh Lần 3', label: 'Ngày phun bệnh L3', short: 'Ngày', type: 'date' },
+    { col: 44, coord: 'AS', key: 'benh3_cong', group: 'stage_7', groupTitle: 'Phòng trị bệnh Lần 3', label: 'Công bệnh L3', short: 'Công', type: 'num' },
+    { col: 45, coord: 'AT', key: 'benh3_loai', group: 'stage_7', groupTitle: 'Phòng trị bệnh Lần 3', label: 'Loại thuốc L3', short: 'Loại thuốc', type: 'str' },
+    { col: 46, coord: 'AU', key: 'benh3_lit', group: 'stage_7', groupTitle: 'Phòng trị bệnh Lần 3', label: 'Lượng thuốc L3 (lít)', short: 'Lít', type: 'num' },
     // 8. Phun thuốc diệt cỏ L1..L4 (Cols AV..BO)
-    { col: 47, coord: 'AV', key: 'phunCo1', group: 'herbicide', groupTitle: 'Phun diệt cỏ Lần 1', label: 'Phun Lần 1 (ha)', short: 'Phun L1', type: 'num' },
-    { col: 48, coord: 'AW', key: 'phunCo1_d', group: 'herbicide', groupTitle: 'Phun diệt cỏ Lần 1', label: 'Ngày phun cỏ L1', short: 'Ngày', type: 'date' },
-    { col: 49, coord: 'AX', key: 'phunCo1_cong', group: 'herbicide', groupTitle: 'Phun diệt cỏ Lần 1', label: 'Công phun cỏ L1', short: 'Công', type: 'num' },
-    { col: 50, coord: 'AY', key: 'phunCo1_loai', group: 'herbicide', groupTitle: 'Phun diệt cỏ Lần 1', label: 'Loại thuốc cỏ L1', short: 'Loại thuốc', type: 'str' },
-    { col: 51, coord: 'AZ', key: 'phunCo1_lit', group: 'herbicide', groupTitle: 'Phun diệt cỏ Lần 1', label: 'Lượng thuốc cỏ L1 (lít)', short: 'Lít', type: 'num' },
-    { col: 52, coord: 'BA', key: 'phunCo2', group: 'herbicide', groupTitle: 'Phun diệt cỏ Lần 2', label: 'Phun Lần 2 (ha)', short: 'Phun L2', type: 'num' },
-    { col: 53, coord: 'BB', key: 'phunCo2_d', group: 'herbicide', groupTitle: 'Phun diệt cỏ Lần 2', label: 'Ngày phun cỏ L2', short: 'Ngày', type: 'date' },
-    { col: 54, coord: 'BC', key: 'phunCo2_cong', group: 'herbicide', groupTitle: 'Phun diệt cỏ Lần 2', label: 'Công phun cỏ L2', short: 'Công', type: 'num' },
-    { col: 55, coord: 'BD', key: 'phunCo2_loai', group: 'herbicide', groupTitle: 'Phun diệt cỏ Lần 2', label: 'Loại thuốc cỏ L2', short: 'Loại thuốc', type: 'str' },
-    { col: 56, coord: 'BE', key: 'phunCo2_lit', group: 'herbicide', groupTitle: 'Phun diệt cỏ Lần 2', label: 'Lượng thuốc cỏ L2 (lít)', short: 'Lít', type: 'num' },
-    { col: 57, coord: 'BF', key: 'phunCo3', group: 'herbicide', groupTitle: 'Phun diệt cỏ Lần 3', label: 'Phun Lần 3 (ha)', short: 'Phun L3', type: 'num' },
-    { col: 58, coord: 'BG', key: 'phunCo3_d', group: 'herbicide', groupTitle: 'Phun diệt cỏ Lần 3', label: 'Ngày phun cỏ L3', short: 'Ngày', type: 'date' },
-    { col: 59, coord: 'BH', key: 'phunCo3_cong', group: 'herbicide', groupTitle: 'Phun diệt cỏ Lần 3', label: 'Công phun cỏ L3', short: 'Công', type: 'num' },
-    { col: 60, coord: 'BI', key: 'phunCo3_loai', group: 'herbicide', groupTitle: 'Phun diệt cỏ Lần 3', label: 'Loại thuốc cỏ L3', short: 'Loại thuốc', type: 'str' },
-    { col: 61, coord: 'BJ', key: 'phunCo3_lit', group: 'herbicide', groupTitle: 'Phun diệt cỏ Lần 3', label: 'Lượng thuốc cỏ L3 (lít)', short: 'Lít', type: 'num' },
-    { col: 62, coord: 'BK', key: 'phunCo4', group: 'herbicide', groupTitle: 'Phun diệt cỏ Lần 4', label: 'Phun Lần 4 (ha)', short: 'Phun L4', type: 'num' },
-    { col: 63, coord: 'BL', key: 'phunCo4_d', group: 'herbicide', groupTitle: 'Phun diệt cỏ Lần 4', label: 'Ngày phun cỏ L4', short: 'Ngày', type: 'date' },
-    { col: 64, coord: 'BM', key: 'phunCo4_cong', group: 'herbicide', groupTitle: 'Phun diệt cỏ Lần 4', label: 'Công phun cỏ L4', short: 'Công', type: 'num' },
-    { col: 65, coord: 'BN', key: 'phunCo4_loai', group: 'herbicide', groupTitle: 'Phun diệt cỏ Lần 4', label: 'Loại thuốc cỏ L4', short: 'Loại thuốc', type: 'str' },
-    { col: 66, coord: 'BO', key: 'phunCo4_lit', group: 'herbicide', groupTitle: 'Phun diệt cỏ Lần 4', label: 'Lượng thuốc cỏ L4 (lít)', short: 'Lít', type: 'num' },
+    { col: 47, coord: 'AV', key: 'phunCo1', group: 'stage_8', groupTitle: 'Phun diệt cỏ Lần 1', label: 'Phun Lần 1 (ha)', short: 'Phun L1', type: 'num' },
+    { col: 48, coord: 'AW', key: 'phunCo1_d', group: 'stage_8', groupTitle: 'Phun diệt cỏ Lần 1', label: 'Ngày phun cỏ L1', short: 'Ngày', type: 'date' },
+    { col: 49, coord: 'AX', key: 'phunCo1_cong', group: 'stage_8', groupTitle: 'Phun diệt cỏ Lần 1', label: 'Công phun cỏ L1', short: 'Công', type: 'num' },
+    { col: 50, coord: 'AY', key: 'phunCo1_loai', group: 'stage_8', groupTitle: 'Phun diệt cỏ Lần 1', label: 'Loại thuốc cỏ L1', short: 'Loại thuốc', type: 'str' },
+    { col: 51, coord: 'AZ', key: 'phunCo1_lit', group: 'stage_8', groupTitle: 'Phun diệt cỏ Lần 1', label: 'Lượng thuốc cỏ L1 (lít)', short: 'Lít', type: 'num' },
+    { col: 52, coord: 'BA', key: 'phunCo2', group: 'stage_8', groupTitle: 'Phun diệt cỏ Lần 2', label: 'Phun Lần 2 (ha)', short: 'Phun L2', type: 'num' },
+    { col: 53, coord: 'BB', key: 'phunCo2_d', group: 'stage_8', groupTitle: 'Phun diệt cỏ Lần 2', label: 'Ngày phun cỏ L2', short: 'Ngày', type: 'date' },
+    { col: 54, coord: 'BC', key: 'phunCo2_cong', group: 'stage_8', groupTitle: 'Phun diệt cỏ Lần 2', label: 'Công phun cỏ L2', short: 'Công', type: 'num' },
+    { col: 55, coord: 'BD', key: 'phunCo2_loai', group: 'stage_8', groupTitle: 'Phun diệt cỏ Lần 2', label: 'Loại thuốc cỏ L2', short: 'Loại thuốc', type: 'str' },
+    { col: 56, coord: 'BE', key: 'phunCo2_lit', group: 'stage_8', groupTitle: 'Phun diệt cỏ Lần 2', label: 'Lượng thuốc cỏ L2 (lít)', short: 'Lít', type: 'num' },
+    { col: 57, coord: 'BF', key: 'phunCo3', group: 'stage_8', groupTitle: 'Phun diệt cỏ Lần 3', label: 'Phun Lần 3 (ha)', short: 'Phun L3', type: 'num' },
+    { col: 58, coord: 'BG', key: 'phunCo3_d', group: 'stage_8', groupTitle: 'Phun diệt cỏ Lần 3', label: 'Ngày phun cỏ L3', short: 'Ngày', type: 'date' },
+    { col: 59, coord: 'BH', key: 'phunCo3_cong', group: 'stage_8', groupTitle: 'Phun diệt cỏ Lần 3', label: 'Công phun cỏ L3', short: 'Công', type: 'num' },
+    { col: 60, coord: 'BI', key: 'phunCo3_loai', group: 'stage_8', groupTitle: 'Phun diệt cỏ Lần 3', label: 'Loại thuốc cỏ L3', short: 'Loại thuốc', type: 'str' },
+    { col: 61, coord: 'BJ', key: 'phunCo3_lit', group: 'stage_8', groupTitle: 'Phun diệt cỏ Lần 3', label: 'Lượng thuốc cỏ L3 (lít)', short: 'Lít', type: 'num' },
+    { col: 62, coord: 'BK', key: 'phunCo4', group: 'stage_8', groupTitle: 'Phun diệt cỏ Lần 4', label: 'Phun Lần 4 (ha)', short: 'Phun L4', type: 'num' },
+    { col: 63, coord: 'BL', key: 'phunCo4_d', group: 'stage_8', groupTitle: 'Phun diệt cỏ Lần 4', label: 'Ngày phun cỏ L4', short: 'Ngày', type: 'date' },
+    { col: 64, coord: 'BM', key: 'phunCo4_cong', group: 'stage_8', groupTitle: 'Phun diệt cỏ Lần 4', label: 'Công phun cỏ L4', short: 'Công', type: 'num' },
+    { col: 65, coord: 'BN', key: 'phunCo4_loai', group: 'stage_8', groupTitle: 'Phun diệt cỏ Lần 4', label: 'Loại thuốc cỏ L4', short: 'Loại thuốc', type: 'str' },
+    { col: 66, coord: 'BO', key: 'phunCo4_lit', group: 'stage_8', groupTitle: 'Phun diệt cỏ Lần 4', label: 'Lượng thuốc cỏ L4 (lít)', short: 'Lít', type: 'num' },
     // 9. Làm cỏ thủ công L1..L3 (Cols BP..BX)
-    { col: 67, coord: 'BP', key: 'lamCo1', group: 'weeding', groupTitle: 'Làm cỏ Lần 1', label: 'Làm cỏ Lần 1 (ha)', short: 'Làm cỏ L1', type: 'num' },
-    { col: 68, coord: 'BQ', key: 'lamCo1_d', group: 'weeding', groupTitle: 'Làm cỏ Lần 1', label: 'Ngày làm cỏ L1', short: 'Ngày', type: 'date' },
-    { col: 69, coord: 'BR', key: 'lamCo1_cong', group: 'weeding', groupTitle: 'Làm cỏ Lần 1', label: 'Công làm cỏ L1', short: 'Công', type: 'num' },
-    { col: 70, coord: 'BS', key: 'lamCo2', group: 'weeding', groupTitle: 'Làm cỏ Lần 2', label: 'Làm cỏ Lần 2 (ha)', short: 'Làm cỏ L2', type: 'num' },
-    { col: 71, coord: 'BT', key: 'lamCo2_d', group: 'weeding', groupTitle: 'Làm cỏ Lần 2', label: 'Ngày làm cỏ L2', short: 'Ngày', type: 'date' },
-    { col: 72, coord: 'BU', key: 'lamCo2_cong', group: 'weeding', groupTitle: 'Làm cỏ Lần 2', label: 'Công làm cỏ L2', short: 'Công', type: 'num' },
-    { col: 73, coord: 'BV', key: 'lamCo3', group: 'weeding', groupTitle: 'Làm cỏ Lần 3', label: 'Làm cỏ Lần 3 (ha)', short: 'Làm cỏ L3', type: 'num' },
-    { col: 74, coord: 'BW', key: 'lamCo3_d', group: 'weeding', groupTitle: 'Làm cỏ Lần 3', label: 'Ngày làm cỏ L3', short: 'Ngày', type: 'date' },
-    { col: 75, coord: 'BX', key: 'lamCo3_cong', group: 'weeding', groupTitle: 'Làm cỏ Lần 3', label: 'Công làm cỏ L3', short: 'Công', type: 'num' },
+    { col: 67, coord: 'BP', key: 'lamCo1', group: 'stage_9', groupTitle: 'Làm cỏ Lần 1', label: 'Làm cỏ Lần 1 (ha)', short: 'Làm cỏ L1', type: 'num' },
+    { col: 68, coord: 'BQ', key: 'lamCo1_d', group: 'stage_9', groupTitle: 'Làm cỏ Lần 1', label: 'Ngày làm cỏ L1', short: 'Ngày', type: 'date' },
+    { col: 69, coord: 'BR', key: 'lamCo1_cong', group: 'stage_9', groupTitle: 'Làm cỏ Lần 1', label: 'Công làm cỏ L1', short: 'Công', type: 'num' },
+    { col: 70, coord: 'BS', key: 'lamCo2', group: 'stage_9', groupTitle: 'Làm cỏ Lần 2', label: 'Làm cỏ Lần 2 (ha)', short: 'Làm cỏ L2', type: 'num' },
+    { col: 71, coord: 'BT', key: 'lamCo2_d', group: 'stage_9', groupTitle: 'Làm cỏ Lần 2', label: 'Ngày làm cỏ L2', short: 'Ngày', type: 'date' },
+    { col: 72, coord: 'BU', key: 'lamCo2_cong', group: 'stage_9', groupTitle: 'Làm cỏ Lần 2', label: 'Công làm cỏ L2', short: 'Công', type: 'num' },
+    { col: 73, coord: 'BV', key: 'lamCo3', group: 'stage_9', groupTitle: 'Làm cỏ Lần 3', label: 'Làm cỏ Lần 3 (ha)', short: 'Làm cỏ L3', type: 'num' },
+    { col: 74, coord: 'BW', key: 'lamCo3_d', group: 'stage_9', groupTitle: 'Làm cỏ Lần 3', label: 'Ngày làm cỏ L3', short: 'Ngày', type: 'date' },
+    { col: 75, coord: 'BX', key: 'lamCo3_cong', group: 'stage_9', groupTitle: 'Làm cỏ Lần 3', label: 'Công làm cỏ L3', short: 'Công', type: 'num' },
     // 10. Bón phân L1..L2 (Cols BY..CH)
-    { col: 76, coord: 'BY', key: 'bonPhan1', group: 'fertilizer', groupTitle: 'Bón phân Lần 1', label: 'Bón phân Lần 1 (ha)', short: 'Bón phân L1', type: 'num' },
-    { col: 77, coord: 'BZ', key: 'bonPhan1_d', group: 'fertilizer', groupTitle: 'Bón phân Lần 1', label: 'Ngày bón phân L1', short: 'Ngày', type: 'date' },
-    { col: 78, coord: 'CA', key: 'bonPhan1_loai', group: 'fertilizer', groupTitle: 'Bón phân Lần 1', label: 'Loại phân L1', short: 'Loại phân', type: 'str' },
-    { col: 79, coord: 'CB', key: 'bonPhan1_kg', group: 'fertilizer', groupTitle: 'Bón phân Lần 1', label: 'Lượng phân L1 (kg)', short: 'Kg phân', type: 'num' },
-    { col: 80, coord: 'CC', key: 'bonPhan1_cong', group: 'fertilizer', groupTitle: 'Bón phân Lần 1', label: 'Công bón phân L1', short: 'Công', type: 'num' },
-    { col: 81, coord: 'CD', key: 'bonPhan2', group: 'fertilizer', groupTitle: 'Bón phân Lần 2', label: 'Bón phân Lần 2 (ha)', short: 'Bón phân L2', type: 'num' },
-    { col: 82, coord: 'CE', key: 'bonPhan2_d', group: 'fertilizer', groupTitle: 'Bón phân Lần 2', label: 'Ngày bón phân L2', short: 'Ngày', type: 'date' },
-    { col: 83, coord: 'CF', key: 'bonPhan2_loai', group: 'fertilizer', groupTitle: 'Bón phân Lần 2', label: 'Loại phân L2', short: 'Loại phân', type: 'str' },
-    { col: 84, coord: 'CG', key: 'bonPhan2_kg', group: 'fertilizer', groupTitle: 'Bón phân Lần 2', label: 'Lượng phân L2 (kg)', short: 'Kg phân', type: 'num' },
-    { col: 85, coord: 'CH', key: 'bonPhan2_cong', group: 'fertilizer', groupTitle: 'Bón phân Lần 2', label: 'Công bón phân L2', short: 'Công', type: 'num' },
+    { col: 76, coord: 'BY', key: 'bonPhan1', group: 'stage_10', groupTitle: 'Bón phân Lần 1', label: 'Bón phân Lần 1 (ha)', short: 'Bón phân L1', type: 'num' },
+    { col: 77, coord: 'BZ', key: 'bonPhan1_d', group: 'stage_10', groupTitle: 'Bón phân Lần 1', label: 'Ngày bón phân L1', short: 'Ngày', type: 'date' },
+    { col: 78, coord: 'CA', key: 'bonPhan1_loai', group: 'stage_10', groupTitle: 'Bón phân Lần 1', label: 'Loại phân L1', short: 'Loại phân', type: 'str' },
+    { col: 79, coord: 'CB', key: 'bonPhan1_kg', group: 'stage_10', groupTitle: 'Bón phân Lần 1', label: 'Lượng phân L1 (kg)', short: 'Kg phân', type: 'num' },
+    { col: 80, coord: 'CC', key: 'bonPhan1_cong', group: 'stage_10', groupTitle: 'Bón phân Lần 1', label: 'Công bón phân L1', short: 'Công', type: 'num' },
+    { col: 81, coord: 'CD', key: 'bonPhan2', group: 'stage_10', groupTitle: 'Bón phân Lần 2', label: 'Bón phân Lần 2 (ha)', short: 'Bón phân L2', type: 'num' },
+    { col: 82, coord: 'CE', key: 'bonPhan2_d', group: 'stage_10', groupTitle: 'Bón phân Lần 2', label: 'Ngày bón phân L2', short: 'Ngày', type: 'date' },
+    { col: 83, coord: 'CF', key: 'bonPhan2_loai', group: 'stage_10', groupTitle: 'Bón phân Lần 2', label: 'Loại phân L2', short: 'Loại phân', type: 'str' },
+    { col: 84, coord: 'CG', key: 'bonPhan2_kg', group: 'stage_10', groupTitle: 'Bón phân Lần 2', label: 'Lượng phân L2 (kg)', short: 'Kg phân', type: 'num' },
+    { col: 85, coord: 'CH', key: 'bonPhan2_cong', group: 'stage_10', groupTitle: 'Bón phân Lần 2', label: 'Công bón phân L2', short: 'Công', type: 'num' },
     // 11. Phun cỏ bọc biên L1..L3 (Cols CI..CW)
-    { col: 86, coord: 'CI', key: 'bocBien1', group: 'border', groupTitle: 'Phun bọc biên Lần 1', label: 'Phun bọc biên Lần 1 (ha)', short: 'Bọc biên L1', type: 'num' },
-    { col: 87, coord: 'CJ', key: 'bocBien1_d', group: 'border', groupTitle: 'Phun bọc biên Lần 1', label: 'Ngày bọc biên L1', short: 'Ngày', type: 'date' },
-    { col: 88, coord: 'CK', key: 'bocBien1_loai', group: 'border', groupTitle: 'Phun bọc biên Lần 1', label: 'Loại thuốc BB L1', short: 'Loại thuốc', type: 'str' },
-    { col: 89, coord: 'CL', key: 'bocBien1_lit', group: 'border', groupTitle: 'Phun bọc biên Lần 1', label: 'Lượng thuốc BB L1 (lít)', short: 'Lít', type: 'num' },
-    { col: 90, coord: 'CM', key: 'bocBien1_cong', group: 'border', groupTitle: 'Phun bọc biên Lần 1', label: 'Công BB L1', short: 'Công', type: 'num' },
-    { col: 91, coord: 'CN', key: 'bocBien2', group: 'border', groupTitle: 'Phun bọc biên Lần 2', label: 'Phun bọc biên Lần 2 (ha)', short: 'Bọc biên L2', type: 'num' },
-    { col: 92, coord: 'CO', key: 'bocBien2_d', group: 'border', groupTitle: 'Phun bọc biên Lần 2', label: 'Ngày bọc biên L2', short: 'Ngày', type: 'date' },
-    { col: 93, coord: 'CP', key: 'bocBien2_loai', group: 'border', groupTitle: 'Phun bọc biên Lần 2', label: 'Loại thuốc BB L2', short: 'Loại thuốc', type: 'str' },
-    { col: 94, coord: 'CQ', key: 'bocBien2_lit', group: 'border', groupTitle: 'Phun bọc biên Lần 2', label: 'Lượng thuốc BB L2 (lít)', short: 'Lít', type: 'num' },
-    { col: 95, coord: 'CR', key: 'bocBien2_cong', group: 'border', groupTitle: 'Phun bọc biên Lần 2', label: 'Công BB L2', short: 'Công', type: 'num' },
-    { col: 96, coord: 'CS', key: 'bocBien3', group: 'border', groupTitle: 'Phun bọc biên Lần 3', label: 'Phun bọc biên Lần 3 (ha)', short: 'Bọc biên L3', type: 'num' },
-    { col: 97, coord: 'CT', key: 'bocBien3_d', group: 'border', groupTitle: 'Phun bọc biên Lần 3', label: 'Ngày bọc biên L3', short: 'Ngày', type: 'date' },
-    { col: 98, coord: 'CU', key: 'bocBien3_loai', group: 'border', groupTitle: 'Phun bọc biên Lần 3', label: 'Loại thuốc BB L3', short: 'Loại thuốc', type: 'str' },
-    { col: 99, coord: 'CV', key: 'bocBien3_lit', group: 'border', groupTitle: 'Phun bọc biên Lần 3', label: 'Lượng thuốc BB L3 (lít)', short: 'Lít', type: 'num' },
-    { col: 100, coord: 'CW', key: 'bocBien3_cong', group: 'border', groupTitle: 'Phun bọc biên Lần 3', label: 'Công BB L3', short: 'Công', type: 'num' },
-    // 12. Phát dây leo L1..L2 & 13. Thu hoạch Mì (Cols CX..DF)
-    { col: 101, coord: 'CX', key: 'phatDay1', group: 'vine_harvest', groupTitle: 'Phát dây leo Lần 1', label: 'Phát Lần 1 (ha)', short: 'Phát dây L1', type: 'num' },
-    { col: 102, coord: 'CY', key: 'phatDay1_d', group: 'vine_harvest', groupTitle: 'Phát dây leo Lần 1', label: 'Ngày phát L1', short: 'Ngày', type: 'date' },
-    { col: 103, coord: 'CZ', key: 'phatDay1_cong', group: 'vine_harvest', groupTitle: 'Phát dây leo Lần 1', label: 'Công phát L1', short: 'Công', type: 'num' },
-    { col: 104, coord: 'DA', key: 'phatDay2', group: 'vine_harvest', groupTitle: 'Phát dây leo Lần 2', label: 'Phát Lần 2 (ha)', short: 'Phát dây L2', type: 'num' },
-    { col: 105, coord: 'DB', key: 'phatDay2_d', group: 'vine_harvest', groupTitle: 'Phát dây leo Lần 2', label: 'Ngày phát L2', short: 'Ngày', type: 'date' },
-    { col: 106, coord: 'DC', key: 'phatDay2_cong', group: 'vine_harvest', groupTitle: 'Phát dây leo Lần 2', label: 'Công phát L2', short: 'Công', type: 'num' },
-    { col: 107, coord: 'DD', key: 'thuHoachSL', group: 'vine_harvest', groupTitle: 'Thu hoạch Mì', label: 'Sản lượng thu hoạch (Tấn)', short: 'Sản lượng (T)', type: 'num' },
-    { col: 108, coord: 'DE', key: 'thuHoach_d', group: 'vine_harvest', groupTitle: 'Thu hoạch Mì', label: 'Ngày thu hoạch', short: 'Ngày TH', type: 'date' },
-    { col: 109, coord: 'DF', key: '_nangSuat', group: 'vine_harvest', groupTitle: 'Thu hoạch Mì', label: 'Năng suất (Tấn/ha)', short: 'N.Suất (T/ha)', type: 'calc_yield' }
+    { col: 86, coord: 'CI', key: 'bocBien1', group: 'stage_11', groupTitle: 'Phun bọc biên Lần 1', label: 'Phun bọc biên Lần 1 (ha)', short: 'Bọc biên L1', type: 'num' },
+    { col: 87, coord: 'CJ', key: 'bocBien1_d', group: 'stage_11', groupTitle: 'Phun bọc biên Lần 1', label: 'Ngày bọc biên L1', short: 'Ngày', type: 'date' },
+    { col: 88, coord: 'CK', key: 'bocBien1_loai', group: 'stage_11', groupTitle: 'Phun bọc biên Lần 1', label: 'Loại thuốc BB L1', short: 'Loại thuốc', type: 'str' },
+    { col: 89, coord: 'CL', key: 'bocBien1_lit', group: 'stage_11', groupTitle: 'Phun bọc biên Lần 1', label: 'Lượng thuốc BB L1 (lít)', short: 'Lít', type: 'num' },
+    { col: 90, coord: 'CM', key: 'bocBien1_cong', group: 'stage_11', groupTitle: 'Phun bọc biên Lần 1', label: 'Công BB L1', short: 'Công', type: 'num' },
+    { col: 91, coord: 'CN', key: 'bocBien2', group: 'stage_11', groupTitle: 'Phun bọc biên Lần 2', label: 'Phun bọc biên Lần 2 (ha)', short: 'Bọc biên L2', type: 'num' },
+    { col: 92, coord: 'CO', key: 'bocBien2_d', group: 'stage_11', groupTitle: 'Phun bọc biên Lần 2', label: 'Ngày bọc biên L2', short: 'Ngày', type: 'date' },
+    { col: 93, coord: 'CP', key: 'bocBien2_loai', group: 'stage_11', groupTitle: 'Phun bọc biên Lần 2', label: 'Loại thuốc BB L2', short: 'Loại thuốc', type: 'str' },
+    { col: 94, coord: 'CQ', key: 'bocBien2_lit', group: 'stage_11', groupTitle: 'Phun bọc biên Lần 2', label: 'Lượng thuốc BB L2 (lít)', short: 'Lít', type: 'num' },
+    { col: 95, coord: 'CR', key: 'bocBien2_cong', group: 'stage_11', groupTitle: 'Phun bọc biên Lần 2', label: 'Công BB L2', short: 'Công', type: 'num' },
+    { col: 96, coord: 'CS', key: 'bocBien3', group: 'stage_11', groupTitle: 'Phun bọc biên Lần 3', label: 'Phun bọc biên Lần 3 (ha)', short: 'Bọc biên L3', type: 'num' },
+    { col: 97, coord: 'CT', key: 'bocBien3_d', group: 'stage_11', groupTitle: 'Phun bọc biên Lần 3', label: 'Ngày bọc biên L3', short: 'Ngày', type: 'date' },
+    { col: 98, coord: 'CU', key: 'bocBien3_loai', group: 'stage_11', groupTitle: 'Phun bọc biên Lần 3', label: 'Loại thuốc BB L3', short: 'Loại thuốc', type: 'str' },
+    { col: 99, coord: 'CV', key: 'bocBien3_lit', group: 'stage_11', groupTitle: 'Phun bọc biên Lần 3', label: 'Lượng thuốc BB L3 (lít)', short: 'Lít', type: 'num' },
+    { col: 100, coord: 'CW', key: 'bocBien3_cong', group: 'stage_11', groupTitle: 'Phun bọc biên Lần 3', label: 'Công BB L3', short: 'Công', type: 'num' },
+    // 12. Phát dây leo L1..L2 (Cols CX..DC)
+    { col: 101, coord: 'CX', key: 'phatDay1', group: 'stage_12', groupTitle: 'Phát dây leo Lần 1', label: 'Phát Lần 1 (ha)', short: 'Phát dây L1', type: 'num' },
+    { col: 102, coord: 'CY', key: 'phatDay1_d', group: 'stage_12', groupTitle: 'Phát dây leo Lần 1', label: 'Ngày phát L1', short: 'Ngày', type: 'date' },
+    { col: 103, coord: 'CZ', key: 'phatDay1_cong', group: 'stage_12', groupTitle: 'Phát dây leo Lần 1', label: 'Công phát L1', short: 'Công', type: 'num' },
+    { col: 104, coord: 'DA', key: 'phatDay2', group: 'stage_12', groupTitle: 'Phát dây leo Lần 2', label: 'Phát Lần 2 (ha)', short: 'Phát dây L2', type: 'num' },
+    { col: 105, coord: 'DB', key: 'phatDay2_d', group: 'stage_12', groupTitle: 'Phát dây leo Lần 2', label: 'Ngày phát L2', short: 'Ngày', type: 'date' },
+    { col: 106, coord: 'DC', key: 'phatDay2_cong', group: 'stage_12', groupTitle: 'Phát dây leo Lần 2', label: 'Công phát L2', short: 'Công', type: 'num' },
+    // 13. Thu hoạch Mì (Cols DD..DF)
+    { col: 107, coord: 'DD', key: 'thuHoachSL', group: 'stage_13', groupTitle: '13. Thu hoạch Mì', label: 'Sản lượng thu hoạch (Tấn)', short: 'Sản lượng (T)', type: 'num' },
+    { col: 108, coord: 'DE', key: 'thuHoach_d', group: 'stage_13', groupTitle: '13. Thu hoạch Mì', label: 'Ngày thu hoạch', short: 'Ngày TH', type: 'date' },
+    { col: 109, coord: 'DF', key: '_nangSuat', group: 'stage_13', groupTitle: '13. Thu hoạch Mì', label: 'Năng suất (Tấn/ha)', short: 'N.Suất (T/ha)', type: 'calc_yield' }
   ];
 
+  // Đầy đủ 13 hạng mục công việc riêng biệt (khớp 100% STT 1..13 của Bảng Nghiệm Thu & Google Sheet) + Tóm tắt & Đầy đủ 110 cột
   const STAGE_TABS = [
-    { id: 'summary', label: 'Tóm tắt 13 khâu', icon: 'fa-table-columns' },
-    { id: 'land', label: '1. Diện tích & Ủi', icon: 'fa-tractor' },
-    { id: 'plow', label: '2. Cày & Úp luống', icon: 'fa-mound' },
-    { id: 'plant', label: '3. Trồng mới & Dặm', icon: 'fa-seedling' },
-    { id: 'disease', label: '4. Phòng bệnh (L1–3)', icon: 'fa-shield-virus' },
-    { id: 'herbicide', label: '5. Phun cỏ (L1–4)', icon: 'fa-spray-can-sparkles' },
-    { id: 'weeding', label: '6. Làm cỏ (L1–3)', icon: 'fa-hands-holding-circle' },
-    { id: 'fertilizer', label: '7. Bón phân (L1–2)', icon: 'fa-wheat-awn' },
-    { id: 'border', label: '8. Bọc biên (L1–3)', icon: 'fa-border-all' },
-    { id: 'vine_harvest', label: '9. Phát dây & Thu hoạch', icon: 'fa-boxes-packing' },
-    { id: 'all', label: 'Đầy đủ 110 cột', icon: 'fa-table-cells' }
+    { id: 'summary', label: 'Tóm tắt 13 khâu', icon: 'fa-table-columns', special: true },
+    { id: 'stage_1', label: '1. Diện tích & Ủi', icon: 'fa-tractor' },
+    { id: 'stage_2', label: '2. Phun cỏ trước cày', icon: 'fa-spray-can' },
+    { id: 'stage_3', label: '3. Cày 3 chảo', icon: 'fa-tractor' },
+    { id: 'stage_4', label: '4. Úp luống', icon: 'fa-mound' },
+    { id: 'stage_5', label: '5. Trồng mới', icon: 'fa-seedling' },
+    { id: 'stage_6', label: '6. Trồng dặm', icon: 'fa-spa' },
+    { id: 'stage_7', label: '7. Phòng bệnh (L1–3)', icon: 'fa-shield-virus' },
+    { id: 'stage_8', label: '8. Phun cỏ (L1–4)', icon: 'fa-spray-can-sparkles' },
+    { id: 'stage_9', label: '9. Làm cỏ (L1–3)', icon: 'fa-hands-holding-circle' },
+    { id: 'stage_10', label: '10. Bón phân (L1–2)', icon: 'fa-wheat-awn' },
+    { id: 'stage_11', label: '11. Bọc biên (L1–3)', icon: 'fa-border-all' },
+    { id: 'stage_12', label: '12. Phát dây leo', icon: 'fa-scissors' },
+    { id: 'stage_13', label: '13. Thu hoạch mì', icon: 'fa-boxes-packing' },
+    { id: 'all', label: 'Đầy đủ 110 cột', icon: 'fa-table-cells', special: true }
   ];
 
   // Danh mục chuẩn 13 hạng mục của Sheet "TỔNG NGHIỆM THU THÁNG"
@@ -1196,20 +1202,20 @@
         return { team: t, parcels: tp.length, lots: tLots, area: tArea };
       });
 
-      // Thanh tiến độ 9 khâu tiêu biểu
+      // Thanh tiến độ đủ 13 hạng mục công việc (khớp 1..13)
       const progressStages = [
-        { label: 'Ủi đất (L1+L2)', val: Math.min(dtTrong, sumKey('ui1') + sumKey('ui2')), raw: sumKey('ui1') + sumKey('ui2'), stage: 'land', color: 'bg-amber-500' },
-        { label: 'Cày 3 chảo L1', val: sumKey('cay1'), raw: sumKey('cay1'), stage: 'plow', color: 'bg-emerald-600' },
-        { label: 'Cày 3 chảo L2', val: sumKey('cay2'), raw: sumKey('cay2'), stage: 'plow', color: 'bg-emerald-500' },
-        { label: 'Úp luống', val: sumKey('upCoLot') + sumKey('upKhongLot'), raw: sumKey('upCoLot') + sumKey('upKhongLot'), stage: 'plow', color: 'bg-teal-600' },
-        { label: 'Trồng mới', val: trongMoi, raw: trongMoi, stage: 'plant', color: 'bg-green-600' },
-        { label: 'Phun cỏ L1', val: sumKey('phunCo1'), raw: sumKey('phunCo1'), stage: 'herbicide', color: 'bg-sky-600' },
-        { label: 'Phun cỏ L2', val: sumKey('phunCo2'), raw: sumKey('phunCo2'), stage: 'herbicide', color: 'bg-sky-500' },
-        { label: 'Phun cỏ L3', val: sumKey('phunCo3'), raw: sumKey('phunCo3'), stage: 'herbicide', color: 'bg-indigo-500' },
-        { label: 'Làm cỏ L1', val: sumKey('lamCo1'), raw: sumKey('lamCo1'), stage: 'weeding', color: 'bg-lime-600' },
-        { label: 'Làm cỏ L2', val: sumKey('lamCo2'), raw: sumKey('lamCo2'), stage: 'weeding', color: 'bg-lime-500' },
-        { label: 'Bón phân L1', val: sumKey('bonPhan1'), raw: sumKey('bonPhan1'), stage: 'fertilizer', color: 'bg-orange-500' },
-        { label: 'Bón phân L2', val: sumKey('bonPhan2'), raw: sumKey('bonPhan2'), stage: 'fertilizer', color: 'bg-amber-600' }
+        { label: '1. Ủi đất (L1+L2)', val: Math.min(dtTrong, sumKey('ui1') + sumKey('ui2')), raw: sumKey('ui1') + sumKey('ui2'), stage: 'stage_1', color: 'bg-amber-500' },
+        { label: '2. Phun cỏ trước cày', val: Math.min(dtTrong, sumKey('phunTruocCay')), raw: sumKey('phunTruocCay'), stage: 'stage_2', color: 'bg-cyan-600' },
+        { label: '3. Cày 3 chảo (L1/L2)', val: Math.min(dtTrong, Math.max(sumKey('cay1'), sumKey('cay2'))), raw: sumKey('cay1') + sumKey('cay2') + sumKey('cay3'), stage: 'stage_3', color: 'bg-emerald-600' },
+        { label: '4. Úp luống', val: Math.min(dtTrong, sumKey('upCoLot') + sumKey('upKhongLot')), raw: sumKey('upCoLot') + sumKey('upKhongLot'), stage: 'stage_4', color: 'bg-teal-600' },
+        { label: '5. Trồng mới', val: Math.min(dtTrong, trongMoi), raw: trongMoi, stage: 'stage_5', color: 'bg-green-600' },
+        { label: '6. Trồng dặm', val: Math.min(dtTrong, trongDam), raw: trongDam, stage: 'stage_6', color: 'bg-lime-600' },
+        { label: '7. Phòng trị bệnh', val: Math.min(dtTrong, sumKey('benh1') + sumKey('benh2') + sumKey('benh3')), raw: sumKey('benh1') + sumKey('benh2') + sumKey('benh3'), stage: 'stage_7', color: 'bg-rose-500' },
+        { label: '8. Phun thuốc diệt cỏ', val: Math.min(dtTrong, Math.max(sumKey('phunCo1'), sumKey('phunCo2'), sumKey('phunCo3'))), raw: sumKey('phunCo1') + sumKey('phunCo2') + sumKey('phunCo3') + sumKey('phunCo4'), stage: 'stage_8', color: 'bg-sky-600' },
+        { label: '9. Làm cỏ thủ công', val: Math.min(dtTrong, Math.max(sumKey('lamCo1'), sumKey('lamCo2'))), raw: sumKey('lamCo1') + sumKey('lamCo2') + sumKey('lamCo3'), stage: 'stage_9', color: 'bg-lime-500' },
+        { label: '10. Bón phân (L1+L2)', val: Math.min(dtTrong, Math.max(sumKey('bonPhan1'), sumKey('bonPhan2'))), raw: sumKey('bonPhan1') + sumKey('bonPhan2'), stage: 'stage_10', color: 'bg-orange-500' },
+        { label: '11. Phun cỏ bọc biên', val: Math.min(dtTrong, sumKey('bocBien1') + sumKey('bocBien2') + sumKey('bocBien3')), raw: sumKey('bocBien1') + sumKey('bocBien2') + sumKey('bocBien3'), stage: 'stage_11', color: 'bg-indigo-500' },
+        { label: '12. Phát dây leo', val: Math.min(dtTrong, sumKey('phatDay1') + sumKey('phatDay2')), raw: sumKey('phatDay1') + sumKey('phatDay2'), stage: 'stage_12', color: 'bg-purple-500' }
       ];
 
       const acc = this.computeAcceptanceData(teamScope);
@@ -1541,18 +1547,22 @@
 
       return `
         <div class="space-y-3.5">
-          <!-- Thanh Chọn Nhóm Công Đoạn (Stage Filter Pills) -->
-          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 space-y-3">
-            <div class="flex overflow-x-auto gap-1.5 pb-0.5 scrollbar-none">
+          <!-- Khung Chọn Đầy Đủ 13 Hạng Mục Công Việc (Hiển thị trọn vẹn 100% không bị che khuất) -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 space-y-2.5">
+            <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-8 gap-1.5">
               ${STAGE_TABS.map(st => {
                 const active = stageId === st.id;
+                const baseCls = active
+                  ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm ring-1 ring-emerald-700'
+                  : (st.special
+                    ? 'bg-emerald-50/70 hover:bg-emerald-100 text-emerald-900 border-emerald-200'
+                    : 'bg-slate-50 hover:bg-emerald-50 text-slate-700 border-slate-200/90 hover:border-emerald-300');
                 return `
                   <button type="button" data-cassava-stage="${st.id}"
-                    class="${active
-                      ? 'bg-emerald-600 text-white shadow-sm'
-                      : 'bg-slate-100 hover:bg-emerald-50 text-slate-700'} px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition cursor-pointer">
-                    <i class="fa-solid ${st.icon} text-[11px]"></i>
-                    <span>${st.label}</span>
+                    class="${baseCls} border px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-start gap-1.5 transition cursor-pointer min-w-0"
+                    title="${this.escapeHtml(st.label)}">
+                    <i class="fa-solid ${st.icon} text-[10px] shrink-0 ${active ? 'text-emerald-100' : 'text-emerald-600'}"></i>
+                    <span class="truncate">${st.label}</span>
                   </button>
                 `;
               }).join('')}
@@ -1756,7 +1766,7 @@
         }
       });
 
-      const showStickyArea = stageId !== 'land' && stageId !== 'all';
+      const showStickyArea = stageId !== 'stage_1' && stageId !== 'all';
       const grandSums = {};
       let grandDtTrong = 0;
       fields.forEach(f => { if (f.type === 'num' || f.type === 'calc_empty') grandSums[f.key] = 0; });
