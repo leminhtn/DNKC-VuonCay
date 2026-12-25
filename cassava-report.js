@@ -869,12 +869,248 @@
       }
     }
 
-    exportExcel(isAdmin, userTeam) {
+    async exportExcel(isAdmin, userTeam) {
+      const visible = this.getVisibleRows(isAdmin, userTeam);
+      const groups = this.buildLotGroups(visible);
+      const fileName = 'Thu_Hoach_Mi_2026.xlsx';
+
+      if (typeof ExcelJS !== 'undefined') {
+        try {
+          const wb = new ExcelJS.Workbook();
+          const FONT_NAME = 'Times New Roman';
+          const makeBorder = () => ({
+            top: { style: 'thin', color: { argb: 'FF000000' } },
+            left: { style: 'thin', color: { argb: 'FF000000' } },
+            bottom: { style: 'thin', color: { argb: 'FF000000' } },
+            right: { style: 'thin', color: { argb: 'FF000000' } }
+          });
+          const makeFill = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
+          const applyTableBorders = (ws, rStart, rEnd, cStart, cEnd) => {
+            for (let r = rStart; r <= rEnd; r++) {
+              for (let c = cStart; c <= cEnd; c++) {
+                const cell = ws.getCell(r, c);
+                cell.border = makeBorder();
+                if (!cell.font || !cell.font.name) {
+                  cell.font = { name: FONT_NAME, size: 11, ...(cell.font || {}) };
+                }
+              }
+            }
+          };
+          const setCell = (ws, r, c, val, opts = {}) => {
+            const cell = ws.getCell(r, c);
+            cell.value = val;
+            cell.font = {
+              name: FONT_NAME,
+              size: opts.size || 11,
+              bold: !!opts.bold,
+              italic: !!opts.italic,
+              ...(opts.color ? { color: { argb: opts.color } } : {})
+            };
+            cell.alignment = {
+              horizontal: opts.align || 'center',
+              vertical: opts.valign || 'middle',
+              wrapText: opts.wrap !== undefined ? opts.wrap : false
+            };
+            if (opts.fill) cell.fill = makeFill(opts.fill);
+            if (opts.numFmt) cell.numFmt = opts.numFmt;
+            return cell;
+          };
+
+          // ==================== SHEET 1: Chi tiet ====================
+          const ws = wb.addWorksheet('Chi tiet');
+          const s1Widths = [12, 11, 10, 12, 12, 15, 14, 16, 16, 18, 16, 24];
+          s1Widths.forEach((w, idx) => { ws.getColumn(idx + 1).width = w; });
+
+          // Phần tiêu đề (KHÔNG đóng khung)
+          ws.mergeCells(1, 1, 1, 5);
+          setCell(ws, 1, 1, 'CÔNG TY TNHH PTCS ĐỒNG NAI KRATIE', { bold: true, align: 'left' });
+          ws.mergeCells(1, 9, 1, 12);
+          setCell(ws, 1, 9, 'VƯƠNG QUỐC CAMPUCHIA', { bold: true, align: 'center' });
+          ws.mergeCells(2, 9, 2, 12);
+          setCell(ws, 2, 9, 'Dân Tộc - Tôn Giáo - Quốc Vương', { align: 'center' });
+
+          ws.mergeCells(4, 1, 4, 12);
+          setCell(ws, 4, 1, 'BÁO CÁO THU HOẠCH MÌ 2026', { bold: true, size: 14, align: 'center' });
+          ws.getRow(4).height = 24;
+
+          // Bảng chi tiết (ĐÓNG KHUNG & TÔ MÀU NỀN)
+          const t1Start = 6;
+          const headers1 = [
+            'Tên Đội', 'Tên Lô', 'Thửa', 'Diện tích', 'Giống', 'Ngày thu hoạch',
+            'Xe chở', 'Sản lượng (Tấn)', 'Đơn giá (Riel)', 'Thành tiền (Riel)', 'Nhóm thu hoạch', 'Ghi chú'
+          ];
+          headers1.forEach((h, idx) => {
+            const fill = idx === 9 ? 'FFE0F2FE' : 'FFF1F5F9';
+            setCell(ws, t1Start, idx + 1, h, { bold: true, fill, wrap: true });
+          });
+          ws.getRow(t1Start).height = 24;
+
+          let curRow = t1Start + 1;
+          let sumQty = 0;
+          let sumAmount = 0;
+
+          if (visible.length === 0) {
+            ws.mergeCells(curRow, 1, curRow, 12);
+            setCell(ws, curRow, 1, 'Chưa có dữ liệu thu hoạch mì', { italic: true });
+            ws.getRow(curRow).height = 20;
+            curRow++;
+          } else {
+            visible.forEach((r) => {
+              const qty = parseFloat(r.sanLuong) || 0;
+              const price = parseFloat(r.donGia) || 0;
+              const area = r.dienTich !== '' && r.dienTich != null ? (parseFloat(r.dienTich) || '') : '';
+              const amount = qty * price;
+              sumQty += qty;
+              sumAmount += amount;
+
+              setCell(ws, curRow, 1, r.team || '');
+              setCell(ws, curRow, 2, r.lo || '');
+              setCell(ws, curRow, 3, r.thua || '');
+              setCell(ws, curRow, 4, area, { align: 'right', numFmt: '0.##' });
+              setCell(ws, curRow, 5, r.giong || '');
+              setCell(ws, curRow, 6, this.fmtDateVN(r.ngayThuHoach));
+              setCell(ws, curRow, 7, r.xeCho || '');
+              setCell(ws, curRow, 8, qty || '', { align: 'right', numFmt: '#,##0.##', bold: qty > 0 });
+              setCell(ws, curRow, 9, price || '', { align: 'right', numFmt: '#,##0' });
+              setCell(ws, curRow, 10, { formula: `IFERROR(H${curRow}*I${curRow},0)`, result: amount }, {
+                align: 'right',
+                numFmt: '#,##0',
+                bold: true,
+                fill: 'FFF0F9FF'
+              });
+              setCell(ws, curRow, 11, r.nhomThuHoach || '');
+              setCell(ws, curRow, 12, r.ghiChu || '', { align: 'left', wrap: true });
+              ws.getRow(curRow).height = 20;
+              curRow++;
+            });
+          }
+
+          const firstDataRow1 = t1Start + 1;
+          const lastDataRow1 = curRow - 1;
+          ws.mergeCells(curRow, 1, curRow, 7);
+          setCell(ws, curRow, 1, 'Tổng cộng', { bold: true, fill: 'FFECFDF5' });
+          setCell(ws, curRow, 8, visible.length > 0 ? { formula: `SUM(H${firstDataRow1}:H${lastDataRow1})`, result: Math.round(sumQty * 100) / 100 } : 0, {
+            bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '#,##0.##'
+          });
+          setCell(ws, curRow, 9, '', { fill: 'FFECFDF5' });
+          setCell(ws, curRow, 10, visible.length > 0 ? { formula: `SUM(J${firstDataRow1}:J${lastDataRow1})`, result: Math.round(sumAmount) } : 0, {
+            bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '#,##0'
+          });
+          setCell(ws, curRow, 11, '', { fill: 'FFECFDF5' });
+          setCell(ws, curRow, 12, '', { fill: 'FFECFDF5' });
+          ws.getRow(curRow).height = 21;
+
+          applyTableBorders(ws, t1Start, curRow, 1, 12);
+
+          // ==================== SHEET 2: TongTheoLoThua ====================
+          const wsGroup = wb.addWorksheet('TongTheoLoThua');
+          const s2Widths = [13, 12, 11, 15, 13, 21, 19, 28];
+          s2Widths.forEach((w, idx) => { wsGroup.getColumn(idx + 1).width = w; });
+
+          // Phần tiêu đề Sheet 2 (KHÔNG đóng khung)
+          wsGroup.mergeCells(1, 1, 1, 4);
+          setCell(wsGroup, 1, 1, 'CÔNG TY TNHH PTCS ĐỒNG NAI KRATIE', { bold: true, align: 'left' });
+          wsGroup.mergeCells(1, 5, 1, 8);
+          setCell(wsGroup, 1, 5, 'VƯƠNG QUỐC CAMPUCHIA', { bold: true, align: 'center' });
+          wsGroup.mergeCells(2, 5, 2, 8);
+          setCell(wsGroup, 2, 5, 'Dân Tộc - Tôn Giáo - Quốc Vương', { align: 'center' });
+
+          wsGroup.mergeCells(4, 1, 4, 8);
+          setCell(wsGroup, 4, 1, 'TỔNG SẢN LƯỢNG THEO LÔ + THỬA + DIỆN TÍCH', { bold: true, size: 14, align: 'center' });
+          wsGroup.getRow(4).height = 24;
+
+          // Bảng tổng hợp lô thửa (ĐÓNG KHUNG & TÔ MÀU NỀN)
+          const t2Start = 6;
+          const headers2 = [
+            'Tên Đội', 'Tên Lô', 'Thửa', 'Diện tích (ha)', 'Số chuyến',
+            'Tổng sản lượng (Tấn)', 'Năng suất (Tấn/ha)', 'Ghi chú'
+          ];
+          headers2.forEach((h, idx) => {
+            const fill = idx === 6 ? 'FFE0F2FE' : 'FFF1F5F9';
+            setCell(wsGroup, t2Start, idx + 1, h, { bold: true, fill, wrap: true });
+          });
+          wsGroup.getRow(t2Start).height = 24;
+
+          let gRow = t2Start + 1;
+          let sumArea2 = 0;
+          let sumTrips2 = 0;
+          let sumQty2 = 0;
+
+          if (groups.length === 0) {
+            wsGroup.mergeCells(gRow, 1, gRow, 8);
+            setCell(wsGroup, gRow, 1, 'Chưa có dữ liệu tổng hợp theo lô thửa', { italic: true });
+            wsGroup.getRow(gRow).height = 20;
+            gRow++;
+          } else {
+            groups.forEach((g) => {
+              const areaVal = parseFloat(g.dienTich) || 0;
+              const qtyVal = parseFloat(g.sanLuong) || 0;
+              const tripsVal = parseInt(g.trips, 10) || 0;
+              const yieldVal = areaVal > 0 ? Math.round((qtyVal / areaVal) * 100) / 100 : 0;
+              sumArea2 += areaVal;
+              sumTrips2 += tripsVal;
+              sumQty2 += qtyVal;
+
+              setCell(wsGroup, gRow, 1, g.team || '');
+              setCell(wsGroup, gRow, 2, g.lo || '');
+              setCell(wsGroup, gRow, 3, g.thua || '');
+              setCell(wsGroup, gRow, 4, areaVal || '', { align: 'right', numFmt: '0.##' });
+              setCell(wsGroup, gRow, 5, tripsVal, { align: 'center', numFmt: '0' });
+              setCell(wsGroup, gRow, 6, Math.round(qtyVal * 100) / 100, { align: 'right', bold: true, numFmt: '#,##0.##' });
+              setCell(wsGroup, gRow, 7, { formula: `IFERROR(F${gRow}/D${gRow},0)`, result: yieldVal }, {
+                align: 'right', bold: true, fill: 'FFF0F9FF', numFmt: '0.##'
+              });
+              setCell(wsGroup, gRow, 8, g.ghiChu || '', { align: 'left', wrap: true });
+              wsGroup.getRow(gRow).height = 20;
+              gRow++;
+            });
+          }
+
+          const firstGroupRow = t2Start + 1;
+          const lastGroupRow = gRow - 1;
+          const avgYieldTotal = sumArea2 > 0 ? Math.round((sumQty2 / sumArea2) * 100) / 100 : 0;
+          wsGroup.mergeCells(gRow, 1, gRow, 3);
+          setCell(wsGroup, gRow, 1, 'Tổng cộng', { bold: true, fill: 'FFECFDF5' });
+          setCell(wsGroup, gRow, 4, groups.length > 0 ? { formula: `SUM(D${firstGroupRow}:D${lastGroupRow})`, result: Math.round(sumArea2 * 100) / 100 } : 0, {
+            bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '0.##'
+          });
+          setCell(wsGroup, gRow, 5, groups.length > 0 ? { formula: `SUM(E${firstGroupRow}:E${lastGroupRow})`, result: sumTrips2 } : 0, {
+            bold: true, align: 'center', fill: 'FFECFDF5', numFmt: '0'
+          });
+          setCell(wsGroup, gRow, 6, groups.length > 0 ? { formula: `SUM(F${firstGroupRow}:F${lastGroupRow})`, result: Math.round(sumQty2 * 100) / 100 } : 0, {
+            bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '#,##0.##'
+          });
+          setCell(wsGroup, gRow, 7, groups.length > 0 ? { formula: `IFERROR(F${gRow}/D${gRow},0)`, result: avgYieldTotal } : 0, {
+            bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '0.##'
+          });
+          setCell(wsGroup, gRow, 8, '', { fill: 'FFECFDF5' });
+          wsGroup.getRow(gRow).height = 21;
+
+          applyTableBorders(wsGroup, t2Start, gRow, 1, 8);
+
+          const buffer = await wb.xlsx.writeBuffer();
+          const blob = new Blob([buffer], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+          });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = fileName;
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+          this.notify('Đã xuất file Excel Thu Hoạch Mì 2026!', 'success');
+          return;
+        } catch (err) {
+          console.error('Lỗi xuất Excel Thu Hoạch Mì với ExcelJS, chuyển sang SheetJS:', err);
+        }
+      }
+
       if (typeof XLSX === 'undefined') {
         this.notify('Thư viện Excel đang tải, vui lòng thử lại sau giây lát!', 'warning');
         return;
       }
-      const visible = this.getVisibleRows(isAdmin, userTeam);
       const aoa = [
         ['CÔNG TY TNHH PTCS ĐỒNG NAI KRATIE'],
         ['BÁO CÁO THU HOẠCH MÌ 2026'],
@@ -917,7 +1153,6 @@
       XLSX.utils.book_append_sheet(wb, ws, 'Chi tiet');
 
       // Sheet 2: Tổng sản lượng theo Lô + Thửa + Diện tích
-      const groups = this.buildLotGroups(visible);
       const aoaGroup = [
         ['TỔNG SẢN LƯỢNG THEO LÔ + THỬA + DIỆN TÍCH'],
         ['Tên Đội', 'Tên Lô', 'Thửa', 'Diện tích (ha)', 'Số chuyến', 'Tổng sản lượng (Tấn)', 'Năng suất (Tấn/ha)', 'Ghi chú']
@@ -948,7 +1183,7 @@
       const wsGroup = XLSX.utils.aoa_to_sheet(aoaGroup);
       XLSX.utils.book_append_sheet(wb, wsGroup, 'TongTheoLoThua');
 
-      XLSX.writeFile(wb, 'Thu_Hoach_Mi_2026.xlsx');
+      XLSX.writeFile(wb, fileName);
       this.notify('Đã xuất file Excel Thu Hoạch Mì 2026!', 'success');
     }
 

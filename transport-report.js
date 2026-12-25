@@ -705,6 +705,8 @@
           for (let i = startRow; i < matrix.length; i++) {
             const row = matrix[i];
             if (!Array.isArray(row)) continue;
+            const firstColText = String(row[0] ?? '').trim().toLowerCase();
+            if (firstColText.startsWith('tổng') || firstColText.startsWith('cộng') || firstColText.startsWith('chưa có')) continue;
             const colTeam = String(row[1] ?? '').trim();
             const colVehicle = String(row[2] ?? '').trim();
             const colCondition = String(row[3] ?? '').trim();
@@ -750,12 +752,129 @@
       reader.readAsArrayBuffer(file);
     }
 
-    handleExportExcel(ctx) {
+    async handleExportExcel(ctx) {
+      const visible = this.getVisibleRows(!!(ctx.isAdmin || ctx.canManageAll), ctx.userTeam);
+      const today = new Date().toISOString().slice(0, 10);
+      const fileName = `Bang_Theo_Doi_Sua_Chua_Xe_Cay_${today}.xlsx`;
+
+      if (typeof ExcelJS !== 'undefined') {
+        try {
+          const wb = new ExcelJS.Workbook();
+          const FONT_NAME = 'Times New Roman';
+          const makeBorder = () => ({
+            top: { style: 'thin', color: { argb: 'FF000000' } },
+            left: { style: 'thin', color: { argb: 'FF000000' } },
+            bottom: { style: 'thin', color: { argb: 'FF000000' } },
+            right: { style: 'thin', color: { argb: 'FF000000' } }
+          });
+          const makeFill = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
+          const applyTableBorders = (ws, rStart, rEnd, cStart, cEnd) => {
+            for (let r = rStart; r <= rEnd; r++) {
+              for (let c = cStart; c <= cEnd; c++) {
+                const cell = ws.getCell(r, c);
+                cell.border = makeBorder();
+                if (!cell.font || !cell.font.name) {
+                  cell.font = { name: FONT_NAME, size: 11, ...(cell.font || {}) };
+                }
+              }
+            }
+          };
+          const setCell = (ws, r, c, val, opts = {}) => {
+            const cell = ws.getCell(r, c);
+            cell.value = val;
+            cell.font = {
+              name: FONT_NAME,
+              size: opts.size || 11,
+              bold: !!opts.bold,
+              italic: !!opts.italic
+            };
+            cell.alignment = {
+              horizontal: opts.align || 'center',
+              vertical: opts.valign || 'middle',
+              wrapText: opts.wrap !== undefined ? opts.wrap : false
+            };
+            if (opts.fill) cell.fill = makeFill(opts.fill);
+            return cell;
+          };
+
+          const ws = wb.addWorksheet('SuaChuaXeCay');
+          const widths = [8, 15, 16, 30, 28, 22, 18, 18];
+          widths.forEach((w, idx) => { ws.getColumn(idx + 1).width = w; });
+
+          // Phần tiêu đề (KHÔNG đóng khung)
+          ws.mergeCells(1, 1, 1, 4);
+          setCell(ws, 1, 1, 'CÔNG TY TNHH PTCS ĐỒNG NAI KRATIE', { bold: true, align: 'left' });
+          ws.mergeCells(2, 1, 2, 4);
+          setCell(ws, 2, 1, 'CƠ XƯỞNG VẬN TẢI', { bold: true, align: 'left' });
+          ws.mergeCells(1, 5, 1, 8);
+          setCell(ws, 1, 5, 'VƯƠNG QUỐC CAMPUCHIA', { bold: true, align: 'center' });
+          ws.mergeCells(2, 5, 2, 8);
+          setCell(ws, 2, 5, 'Dân Tộc - Tôn Giáo - Quốc Vương', { align: 'center' });
+
+          ws.mergeCells(4, 1, 4, 8);
+          setCell(ws, 4, 1, 'BẢNG THEO DÕI VÀ SỬA CHỮA XE CÀY', { bold: true, size: 14, align: 'center' });
+          ws.getRow(4).height = 24;
+
+          // Bảng dữ liệu (ĐÓNG KHUNG & TÔ MÀU NỀN)
+          const tStart = 6;
+          const headers = ['STT', 'TÊN ĐỘI', 'TÊN XE', 'TÌNH TRẠNG', 'PHỤ TÙNG THAY THẾ', 'GHI CHÚ', 'NGÀY NHẬP XƯỞNG', 'NGÀY XUẤT XƯỞNG'];
+          headers.forEach((h, idx) => {
+            setCell(ws, tStart, idx + 1, h, { bold: true, fill: 'FFF1F5F9', wrap: true });
+          });
+          ws.getRow(tStart).height = 24;
+
+          let curRow = tStart + 1;
+          if (visible.length === 0) {
+            ws.mergeCells(curRow, 1, curRow, 8);
+            setCell(ws, curRow, 1, 'Chưa có dữ liệu theo dõi sửa chữa xe cày', { italic: true });
+            ws.getRow(curRow).height = 20;
+            curRow++;
+          } else {
+            visible.forEach((r, idx) => {
+              setCell(ws, curRow, 1, idx + 1, { bold: true });
+              setCell(ws, curRow, 2, normalizeTeamName(r.team || ''));
+              setCell(ws, curRow, 3, r.vehicleName || '', { bold: true, fill: 'FFF0F9FF' });
+              setCell(ws, curRow, 4, r.condition || '', { align: 'left', wrap: true });
+              setCell(ws, curRow, 5, r.spareParts || '', { align: 'left', wrap: true });
+              setCell(ws, curRow, 6, r.note || '', { align: 'left', wrap: true });
+              setCell(ws, curRow, 7, this.fmtDateVN(r.date || ''));
+              setCell(ws, curRow, 8, this.fmtDateVN(r.exitDate || ''));
+              ws.getRow(curRow).height = 20;
+              curRow++;
+            });
+          }
+
+          ws.mergeCells(curRow, 1, curRow, 6);
+          setCell(ws, curRow, 1, 'Tổng cộng', { bold: true, fill: 'FFECFDF5' });
+          ws.mergeCells(curRow, 7, curRow, 8);
+          setCell(ws, curRow, 7, `${visible.length} lượt xe`, { bold: true, fill: 'FFECFDF5' });
+          ws.getRow(curRow).height = 21;
+
+          applyTableBorders(ws, tStart, curRow, 1, 8);
+
+          const buffer = await wb.xlsx.writeBuffer();
+          const blob = new Blob([buffer], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+          });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = fileName;
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+          this.notify('Đã xuất file Excel thành công!', 'success');
+          return;
+        } catch (err) {
+          console.error('Lỗi xuất Excel CXVT với ExcelJS, chuyển sang SheetJS:', err);
+        }
+      }
+
       if (typeof XLSX === 'undefined') {
         this.notify('Thư viện xuất Excel (SheetJS) chưa sẵn sàng', 'error');
         return;
       }
-      const visible = this.getVisibleRows(!!(ctx.isAdmin || ctx.canManageAll), ctx.userTeam);
       const aoa = [
         ['BẢNG THEO DÕI VÀ SỬA CHỮA XE CÀY', '', '', '', '', '', '', ''],
         ['STT', 'TÊN ĐỘI', 'TÊN XE', 'TÌNH TRẠNG', 'PHỤ TÙNG THAY THẾ', 'GHI CHÚ', 'NGÀY NHẬP XƯỞNG', 'NGÀY XUẤT XƯỞNG']
@@ -788,8 +907,7 @@
 
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'SuaChuaXeCay');
-      const today = new Date().toISOString().slice(0, 10);
-      XLSX.writeFile(wb, `Bang_Theo_Doi_Sua_Chua_Xe_Cay_${today}.xlsx`);
+      XLSX.writeFile(wb, fileName);
       this.notify('Đã xuất file Excel thành công!', 'success');
     }
 

@@ -10,12 +10,12 @@ const appJs = fs.readFileSync('app.js', 'utf8');
 const swJs = fs.readFileSync('sw.js', 'utf8');
 
 // 1. Kiểm tra phiên bản chống cache
-if (!html.includes('app.js?v=68.0') || !html.includes('rain-report.js?v=2.1') || !html.includes('firebase-config.js?v=54.0')) {
-  console.error('FAIL: Script version query chưa được nâng lên v=68.0 / rain-report v=2.1');
+if (!html.includes('app.js?v=69.0') || !html.includes('rain-report.js?v=2.1') || !html.includes('cassava-report.js?v=2.7') || !html.includes('transport-report.js?v=1.9') || !html.includes('firebase-config.js?v=54.0')) {
+  console.error('FAIL: Script version query chưa được nâng lên v=69.0 / cassava 2.7 / transport 1.9');
   process.exit(1);
 }
-if (!swJs.includes("CACHE_NAME = 'dnkc-vuon-cay-v92'")) {
-  console.error('FAIL: Service Worker CACHE_NAME chưa được nâng lên v92');
+if (!swJs.includes("CACHE_NAME = 'dnkc-vuon-cay-v93'")) {
+  console.error('FAIL: Service Worker CACHE_NAME chưa được nâng lên v93');
   process.exit(1);
 }
 const loginHtmlSection = html.split('id="screen-home"')[0] || html;
@@ -181,17 +181,21 @@ if (html.includes('width: 125px;') || html.includes('width: 215px;')) {
 }
 console.log('PASS 15: Bảng Công tác khác đã chia đều 3 cột Nội dung công việc, Địa điểm và Lực lượng thực hiện.');
 
-// 16. Kiểm tra đóng khung Excel báo cáo lượng mưa (ExcelJS)
+// 16. Kiểm tra đóng khung & tô màu nền Excel cho toàn bộ các hạng mục (Lượng mưa, Thu hoạch mì, Cơ xưởng VT, Sản xuất & Admin)
 const rainJs = fs.readFileSync('rain-report.js', 'utf8');
-if (!html.includes('exceljs.min.js') || !swJs.includes('exceljs.min.js') || !rainJs.includes('applyTableBorders')) {
-  console.error('FAIL: Thiếu cấu hình ExcelJS đóng khung các sheet báo cáo lượng mưa');
+const cassavaJs = fs.readFileSync('cassava-report.js', 'utf8');
+const transportJs = fs.readFileSync('transport-report.js', 'utf8');
+if (!html.includes('exceljs.min.js') || !swJs.includes('exceljs.min.js') || !rainJs.includes('applyTableBorders') || !cassavaJs.includes('applyTableBorders') || !transportJs.includes('applyTableBorders') || !appJs.includes('getExcelStyleHelpers')) {
+  console.error('FAIL: Chưa cấu hình đầy đủ ExcelJS đóng khung & tô màu nền cho tất cả các hạng mục xuất Excel');
   process.exit(1);
 }
-console.log('PASS 16: Báo cáo lượng mưa đã tích hợp ExcelJS đóng khung đầy đủ các sheet (trừ phần tiêu đề & chữ ký).');
+console.log('PASS 16: Toàn bộ 5 chức năng xuất/Export Excel đã tích hợp ExcelJS đóng khung và tô màu nền đồng nhất.');
 
 // 17. Kiểm tra cú pháp JavaScript
 execSync('node -c app.js');
 execSync('node -c rain-report.js');
+execSync('node -c cassava-report.js');
+execSync('node -c transport-report.js');
 execSync('node -c firebase-config.js');
 execSync('node -c sw.js');
 console.log('PASS 17: Toàn bộ mã nguồn JavaScript chuẩn cú pháp 100%, không phát sinh lỗi.');
