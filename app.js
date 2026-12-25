@@ -1177,7 +1177,7 @@ class AppController {
     const moduleLabels = {
       production: 'Báo Cáo Sản Xuất',
       rain: 'Báo Cáo Lượng Mưa',
-      other: 'Thu Hoạch Mì 2026',
+      other: 'Quản Lý Mì 2026',
       transport: 'Cơ Xưởng Vận Tải'
     };
     const logTeam = this.currentUser.role === 'admin' ? 'ADMIN' : (this.currentUser.team || 'Hệ thống');
@@ -1244,7 +1244,7 @@ class AppController {
     const labelMap = {
       production: 'Báo Cáo Sản Xuất',
       rain: 'Báo Cáo Lượng Mưa',
-      other: 'Thu Hoạch Mì 2026',
+      other: 'Quản Lý Mì 2026',
       transport: 'Cơ Xưởng Vận Tải'
     };
     if (activeLabel) activeLabel.textContent = labelMap[taskName] || 'Báo Cáo Sản Xuất';
@@ -3608,7 +3608,7 @@ class AppController {
           <div class="grid grid-cols-2 gap-x-3 gap-y-1.5">
             ${renderPermSelect('production', 'Sản xuất')}
             ${renderPermSelect('rain', 'Lượng mưa')}
-            ${renderPermSelect('other', 'Thu hoạch mì')}
+            ${renderPermSelect('other', 'Quản lý mì')}
             ${renderPermSelect('transport', 'Cơ xưởng VT')}
           </div>
         </td>

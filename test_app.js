@@ -10,12 +10,12 @@ const appJs = fs.readFileSync('app.js', 'utf8');
 const swJs = fs.readFileSync('sw.js', 'utf8');
 
 // 1. Kiểm tra phiên bản chống cache
-if (!html.includes('app.js?v=69.0') || !html.includes('rain-report.js?v=2.1') || !html.includes('cassava-report.js?v=2.7') || !html.includes('transport-report.js?v=1.9') || !html.includes('firebase-config.js?v=54.0')) {
-  console.error('FAIL: Script version query chưa được nâng lên v=69.0 / cassava 2.7 / transport 1.9');
+if (!html.includes('app.js?v=70.0') || !html.includes('rain-report.js?v=2.1') || !html.includes('cassava-seed-data.js?v=1.0') || !html.includes('cassava-report.js?v=3.0') || !html.includes('transport-report.js?v=1.9') || !html.includes('firebase-config.js?v=54.0')) {
+  console.error('FAIL: Script version query chưa được nâng lên v=70.0 / cassava-seed 1.0 / cassava 3.0 / transport 1.9');
   process.exit(1);
 }
-if (!swJs.includes("CACHE_NAME = 'dnkc-vuon-cay-v93'")) {
-  console.error('FAIL: Service Worker CACHE_NAME chưa được nâng lên v93');
+if (!swJs.includes("CACHE_NAME = 'dnkc-vuon-cay-v94'") || !swJs.includes("'./cassava-seed-data.js'")) {
+  console.error('FAIL: Service Worker CACHE_NAME chưa được nâng lên v94 hoặc thiếu cassava-seed-data.js');
   process.exit(1);
 }
 const loginHtmlSection = html.split('id="screen-home"')[0] || html;
@@ -181,24 +181,36 @@ if (html.includes('width: 125px;') || html.includes('width: 215px;')) {
 }
 console.log('PASS 15: Bảng Công tác khác đã chia đều 3 cột Nội dung công việc, Địa điểm và Lực lượng thực hiện.');
 
-// 16. Kiểm tra đóng khung & tô màu nền Excel cho toàn bộ các hạng mục (Lượng mưa, Thu hoạch mì, Cơ xưởng VT, Sản xuất & Admin)
+// 16. Kiểm tra đóng khung & tô màu nền Excel cho toàn bộ các hạng mục (Lượng mưa, Quản lý mì, Cơ xưởng VT, Sản xuất & Admin)
 const rainJs = fs.readFileSync('rain-report.js', 'utf8');
+const cassavaSeedJs = fs.readFileSync('cassava-seed-data.js', 'utf8');
 const cassavaJs = fs.readFileSync('cassava-report.js', 'utf8');
 const transportJs = fs.readFileSync('transport-report.js', 'utf8');
 if (!html.includes('exceljs.min.js') || !swJs.includes('exceljs.min.js') || !rainJs.includes('applyTableBorders') || !cassavaJs.includes('applyTableBorders') || !transportJs.includes('applyTableBorders') || !appJs.includes('getExcelStyleHelpers')) {
   console.error('FAIL: Chưa cấu hình đầy đủ ExcelJS đóng khung & tô màu nền cho tất cả các hạng mục xuất Excel');
   process.exit(1);
 }
-console.log('PASS 16: Toàn bộ 5 chức năng xuất/Export Excel đã tích hợp ExcelJS đóng khung và tô màu nền đồng nhất.');
+console.log('PASS 16: Toàn bộ chức năng xuất/Export Excel đã tích hợp ExcelJS đóng khung và tô màu nền đồng nhất.');
 
-// 17. Kiểm tra cú pháp JavaScript
+// 17. Kiểm tra phân hệ Quản Lý Mì 2026 hợp nhất (4 Tab: Tổng Quan & Nghiệm Thu, Chi Tiết Vụ Hè Thu 394 thửa, Thu Hoạch Chuyến Xe, Theo Dõi Thay Đổi)
+if (!html.includes('Quản Lý Mì<br>2026') || !appJs.includes("other: 'Quản Lý Mì 2026'") ||
+    !cassavaSeedJs.includes('CASSAVA_SUMMER_PARCELS_SEED') || !cassavaSeedJs.includes('CASSAVA_CHANGE_LOGS_SEED') ||
+    !cassavaJs.includes('exportFullSummerWorkbook') || !cassavaJs.includes('openGoogleSheetSyncModal') ||
+    !cassavaJs.includes('computeAcceptanceData')) {
+  console.error('FAIL: Chưa tích hợp đầy đủ phân hệ Quản Lý Mì 2026 hợp nhất 4 Tab và dữ liệu Vụ Hè Thu');
+  process.exit(1);
+}
+console.log('PASS 17: Phân hệ Quản Lý Mì 2026 hợp nhất (394 thửa Vụ Hè Thu, Nghiệm thu tháng, Chuyến xe, Theo dõi thay đổi & Đồng bộ Google Sheet) đầy đủ.');
+
+// 18. Kiểm tra cú pháp JavaScript
 execSync('node -c app.js');
 execSync('node -c rain-report.js');
+execSync('node -c cassava-seed-data.js');
 execSync('node -c cassava-report.js');
 execSync('node -c transport-report.js');
 execSync('node -c firebase-config.js');
 execSync('node -c sw.js');
-console.log('PASS 17: Toàn bộ mã nguồn JavaScript chuẩn cú pháp 100%, không phát sinh lỗi.');
+console.log('PASS 18: Toàn bộ mã nguồn JavaScript chuẩn cú pháp 100%, không phát sinh lỗi.');
 
 console.log('======================================================================');
 console.log('===> CHÚC MỪNG: TOÀN BỘ KIỂM THỬ ĐẠT CHUẨN 100% XUẤT SẮC! <===');

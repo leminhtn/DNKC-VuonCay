@@ -262,14 +262,14 @@
           <span class="text-sm sm:text-[15px] font-bold text-slate-800 leading-snug">Báo Cáo<br>Lượng Mưa</span>
         </button>
 
-        <!-- Ô 3: Thu Hoạch Mì -->
+        <!-- Ô 3: Quản Lý Mì 2026 -->
         <button type="button" data-home-module="other"
           class="home-module-card group bg-white hover:bg-emerald-50/40 rounded-[24px] p-5 border border-slate-100 hover:border-emerald-200 shadow-[0_10px_30px_-14px_rgba(15,23,42,0.16)] hover:shadow-[0_14px_32px_-12px_rgba(16,185,129,0.28)] flex flex-col items-center justify-center text-center gap-3.5 min-h-[156px] active:scale-[0.97] transition duration-200">
           <div
             class="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-600 to-lime-500 text-white flex items-center justify-center shadow-lg shadow-emerald-600/25 group-hover:scale-105 transition">
             <i class="fa-solid fa-seedling text-2xl"></i>
           </div>
-          <span class="text-sm sm:text-[15px] font-bold text-slate-800 leading-snug">Thu Hoạch Mì<br>2026</span>
+          <span class="text-sm sm:text-[15px] font-bold text-slate-800 leading-snug">Quản Lý Mì<br>2026</span>
         </button>
 
         <!-- Ô 4: Cơ Xưởng Vận Tải -->
@@ -514,7 +514,7 @@
         <div id="client-rain-root"></div>
       </div>
 
-      <!-- CÔNG VIỆC 3: HẠNG MỤC KHÁC (THU HOẠCH MÌ 2026) -->
+      <!-- CÔNG VIỆC 3: QUẢN LÝ MÌ 2026 -->
       <div id="client-task-other" class="hidden">
         <div id="client-cassava-root"></div>
       </div>
@@ -782,7 +782,7 @@
                   </select>
                 </label>
                 <label class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
-                  <span class="font-semibold text-slate-700">Thu hoạch mì</span>
+                  <span class="font-semibold text-slate-700">Quản lý mì</span>
                   <select id="input-new-acc-perm-other" class="bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-bold text-slate-700 outline-none">
                     <option value="view" selected>Chỉ xem</option>
                     <option value="edit">Thao tác</option>
@@ -1024,7 +1024,7 @@
         <div id="admin-rain-root"></div>
       </section>
 
-      <!-- TAB 7: HẠNG MỤC KHÁC (THU HOẠCH MÌ 2026) -->
+      <!-- TAB 7: QUẢN LÝ MÌ 2026 -->
       <section id="pane-admin-other" class="admin-tab-pane hidden space-y-6">
         <div id="admin-cassava-root"></div>
       </section>
@@ -1333,9 +1333,10 @@
   <!-- Script ứng dụng -->
   <script src="firebase-config.js?v=54.0"></script>
   <script src="rain-report.js?v=2.1"></script>
-  <script src="cassava-report.js?v=2.7"></script>
+  <script src="cassava-seed-data.js?v=1.0"></script>
+  <script src="cassava-report.js?v=3.0"></script>
   <script src="transport-report.js?v=1.9"></script>
-  <script src="app.js?v=69.0"></script>
+  <script src="app.js?v=70.0"></script>
   <script>
     // Đăng ký Service Worker an toàn (chống vòng lặp reload liên tục trên điện thoại)
     if ('serviceWorker' in navigator) {
