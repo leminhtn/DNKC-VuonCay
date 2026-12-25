@@ -53,8 +53,34 @@
     }
 
     .table-responsive {
-      overflow-x: auto;
+      overflow: auto;
       -webkit-overflow-scrolling: touch;
+    }
+
+    .sticky-table-wrap {
+      overflow: auto;
+      max-height: 70vh;
+      -webkit-overflow-scrolling: touch;
+      position: relative;
+    }
+
+    .sticky-table-wrap > table {
+      border-collapse: separate;
+      border-spacing: 0;
+    }
+
+    .sticky-table-wrap > table > thead {
+      position: sticky;
+      top: 0;
+      z-index: 25;
+      box-shadow: 0 2px 4px -1px rgba(15, 23, 42, 0.14);
+    }
+
+    .sticky-table-wrap > table > tfoot {
+      position: sticky;
+      bottom: 0;
+      z-index: 20;
+      box-shadow: 0 -2px 4px -1px rgba(15, 23, 42, 0.12);
     }
 
     .table-sticky th {
@@ -431,7 +457,7 @@
           </button>
         </div>
 
-        <div class="table-responsive">
+        <div class="sticky-table-wrap">
           <table class="w-full text-xs sm:text-sm text-left border-collapse" id="tapping-table">
             <thead>
               <tr class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 text-center">
@@ -490,7 +516,7 @@
           <!-- Dynamic Quick Tasks from JS -->
         </div>
 
-        <div class="table-responsive">
+        <div class="sticky-table-wrap">
           <table class="w-full text-xs sm:text-sm text-left border-collapse">
             <thead>
               <tr class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 text-center">
@@ -814,15 +840,15 @@
             </button>
           </div>
 
-          <div class="p-4 overflow-x-auto">
+          <div class="p-4 pt-0 sticky-table-wrap">
             <table class="w-full text-xs sm:text-sm text-left">
-              <thead>
-                <tr class="text-slate-400 uppercase text-[11px] border-b border-slate-200">
-                  <th class="pb-3 font-semibold min-w-[115px]">Tài Khoản / Đội</th>
-                  <th class="pb-3 font-semibold min-w-[140px]">Tên Người Dùng</th>
-                  <th class="pb-3 font-semibold min-w-[120px]">Mật Khẩu / PIN</th>
-                  <th class="pb-3 font-semibold min-w-[290px]">Phân Quyền Chức Năng</th>
-                  <th class="pb-3 font-semibold text-center min-w-[110px]">Thao Tác</th>
+              <thead class="bg-white">
+                <tr class="text-slate-400 uppercase text-[11px] border-b border-slate-200 bg-white">
+                  <th class="py-3 font-semibold min-w-[115px] bg-white">Tài Khoản / Đội</th>
+                  <th class="py-3 font-semibold min-w-[140px] bg-white">Tên Người Dùng</th>
+                  <th class="py-3 font-semibold min-w-[120px] bg-white">Mật Khẩu / PIN</th>
+                  <th class="py-3 font-semibold min-w-[290px] bg-white">Phân Quyền Chức Năng</th>
+                  <th class="py-3 font-semibold text-center min-w-[110px] bg-white">Thao Tác</th>
                 </tr>
               </thead>
               <tbody id="admin-accounts-tbody" class="divide-y divide-slate-100">
@@ -917,14 +943,14 @@
         </div>
 
         <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-          <div class="p-4 max-h-[600px] overflow-y-auto">
+          <div class="px-4 pb-4 max-h-[600px] sticky-table-wrap">
             <table class="w-full text-xs text-left">
-              <thead>
-                <tr class="text-slate-400 uppercase text-[11px] border-b border-slate-200">
-                  <th class="pb-2.5 font-semibold">Thời gian</th>
-                  <th class="pb-2.5 font-semibold">Tài khoản / Đội</th>
-                  <th class="pb-2.5 font-semibold">Người thực hiện</th>
-                  <th class="pb-2.5 font-semibold">Hoạt động</th>
+              <thead class="bg-white">
+                <tr class="text-slate-400 uppercase text-[11px] border-b border-slate-200 bg-white">
+                  <th class="py-2.5 font-semibold bg-white">Thời gian</th>
+                  <th class="py-2.5 font-semibold bg-white">Tài khoản / Đội</th>
+                  <th class="py-2.5 font-semibold bg-white">Người thực hiện</th>
+                  <th class="py-2.5 font-semibold bg-white">Hoạt động</th>
                 </tr>
               </thead>
               <tbody id="admin-logs-tbody" class="divide-y divide-slate-100">
@@ -1332,10 +1358,10 @@
 
   <!-- Script ứng dụng -->
   <script src="firebase-config.js?v=54.0"></script>
-  <script src="rain-report.js?v=2.1"></script>
+  <script src="rain-report.js?v=2.2"></script>
   <script src="cassava-seed-data.js?v=1.2"></script>
-  <script src="cassava-report.js?v=3.5"></script>
-  <script src="transport-report.js?v=1.9"></script>
+  <script src="cassava-report.js?v=3.6"></script>
+  <script src="transport-report.js?v=2.0"></script>
   <script src="app.js?v=70.0"></script>
   <script>
     // Đăng ký Service Worker an toàn (chống vòng lặp reload liên tục trên điện thoại)

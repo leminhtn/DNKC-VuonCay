@@ -314,19 +314,19 @@
               </h3>
             </div>
 
-            <div class="overflow-x-auto">
+            <div class="sticky-table-wrap">
               <table class="w-full text-xs sm:text-sm border-collapse">
-                <thead>
+                <thead class="sticky top-0 z-20">
                   <tr style="background-color: #caeefb;" class="text-slate-900 font-bold text-center border-b border-slate-300">
-                    <th class="p-2.5 border-r border-slate-300 w-12">STT</th>
-                    <th class="p-2.5 border-r border-slate-300 min-w-[115px]">TÊN ĐỘI</th>
-                    <th class="p-2.5 border-r border-slate-300 min-w-[115px]">TÊN XE</th>
-                    <th class="p-2.5 border-r border-slate-300 min-w-[200px]">TÌNH TRẠNG</th>
-                    <th class="p-2.5 border-r border-slate-300 min-w-[200px]">PHỤ TÙNG THAY THẾ</th>
-                    <th class="p-2.5 border-r border-slate-300 min-w-[140px]">GHI CHÚ</th>
-                    <th class="p-2.5 border-r border-slate-300 min-w-[135px]">NGÀY NHẬP XƯỞNG</th>
-                    <th class="p-2.5 border-r border-slate-300 min-w-[135px]">NGÀY XUẤT XƯỞNG</th>
-                    <th class="p-2.5 w-12 text-center">Xóa</th>
+                    <th style="background-color: #caeefb;" class="p-2.5 border-r border-b border-slate-300 w-12">STT</th>
+                    <th style="background-color: #caeefb;" class="p-2.5 border-r border-b border-slate-300 min-w-[115px]">TÊN ĐỘI</th>
+                    <th style="background-color: #caeefb;" class="p-2.5 border-r border-b border-slate-300 min-w-[115px]">TÊN XE</th>
+                    <th style="background-color: #caeefb;" class="p-2.5 border-r border-b border-slate-300 min-w-[200px]">TÌNH TRẠNG</th>
+                    <th style="background-color: #caeefb;" class="p-2.5 border-r border-b border-slate-300 min-w-[200px]">PHỤ TÙNG THAY THẾ</th>
+                    <th style="background-color: #caeefb;" class="p-2.5 border-r border-b border-slate-300 min-w-[140px]">GHI CHÚ</th>
+                    <th style="background-color: #caeefb;" class="p-2.5 border-r border-b border-slate-300 min-w-[135px]">NGÀY NHẬP XƯỞNG</th>
+                    <th style="background-color: #caeefb;" class="p-2.5 border-r border-b border-slate-300 min-w-[135px]">NGÀY XUẤT XƯỞNG</th>
+                    <th style="background-color: #caeefb;" class="p-2.5 border-b border-slate-300 w-12 text-center">Xóa</th>
                   </tr>
                 </thead>
                 <tbody>

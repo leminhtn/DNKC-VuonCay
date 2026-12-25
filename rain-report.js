@@ -708,9 +708,9 @@
         <div class="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
           <span>Bảng nhập liệu chi tiết <b>Tháng ${this.selectedMonth}/${this.selectedYear}</b> (Đơn vị tính: <b>mm</b>). Sửa trực tiếp trên ô, tự động lưu khi rời ô.</span>
         </div>
-        <div class="table-responsive border border-slate-300 rounded-lg">
+        <div class="sticky-table-wrap border border-slate-300 rounded-lg">
           <table class="w-full text-xs border-collapse">
-            <thead>
+            <thead class="sticky top-0 z-20">
               <tr class="bg-slate-100 text-slate-800 font-bold text-center border-b border-slate-300">
                 <th rowspan="2" class="p-2 border-r border-slate-300 w-12">Ngày</th>
                 <th colspan="2" class="p-1.5 border-r border-slate-300 bg-emerald-50">ĐỘI 1</th>
@@ -832,11 +832,11 @@
           <div class="text-center font-bold text-sm uppercase mb-1">TỔNG HỢP LƯỢNG MƯA QUA CÁC THÁNG NĂM ${y}</div>
           <div class="text-xs italic mb-2">Đơn vị tính: mm</div>
 
-          <div class="table-responsive border border-slate-300 rounded">
+          <div class="sticky-table-wrap border border-slate-300 rounded">
             <table class="text-[11px] border-collapse min-w-max">
-              <thead>
+              <thead class="sticky top-0 z-20">
                 <tr class="bg-slate-100 font-bold text-center">
-                  <th rowspan="3" class="p-1.5 border border-slate-300 sticky left-0 bg-slate-100 z-10">Ngày</th>
+                  <th rowspan="3" class="p-1.5 border border-slate-300 sticky left-0 bg-slate-100 z-30">Ngày</th>
                   ${Array.from({ length: 12 }, (_, i) => `<th colspan="7" class="p-1 border border-slate-300">Tháng ${i + 1}</th>`).join('')}
                   <th colspan="4" class="p-1 border border-slate-300 bg-emerald-100">Tổng lượng mưa cả năm</th>
                 </tr>
@@ -975,9 +975,9 @@
           </div>
 
           <div class="font-bold text-xs mb-1.5">* Tổng hợp hàng tháng</div>
-          <div class="table-responsive mb-5">
+          <div class="sticky-table-wrap mb-5">
             <table class="w-full text-xs border-collapse border border-slate-300">
-              <thead>
+              <thead class="sticky top-0 z-20">
                 <tr class="bg-slate-100 font-bold text-center">
                   <th class="p-2 border border-slate-300 w-24">Thời điểm</th>
                   <th class="p-2 border border-slate-300 w-28">Nội dung</th>
@@ -993,9 +993,9 @@
           </div>
 
           <div class="font-bold text-xs mb-1.5">* Tổng hợp hàng quý</div>
-          <div class="table-responsive mb-5">
+          <div class="sticky-table-wrap mb-5">
             <table class="w-full text-xs border-collapse border border-slate-300">
-              <thead>
+              <thead class="sticky top-0 z-20">
                 <tr class="bg-slate-100 font-bold text-center">
                   <th class="p-2 border border-slate-300 w-24">Thời điểm</th>
                   <th class="p-2 border border-slate-300 w-28">Nội dung</th>
@@ -1177,9 +1177,9 @@
         const listHtml = rows.length === 0
           ? `<div class="text-center py-8 text-slate-400 text-xs">Chưa có dữ liệu lượng mưa nào trong khoảng thời gian đã chọn.</div>`
           : `
-            <div class="table-responsive border border-slate-200 rounded-lg">
+            <div class="sticky-table-wrap border border-slate-200 rounded-lg">
               <table class="w-full text-xs border-collapse">
-                <thead>
+                <thead class="sticky top-0 z-20">
                   <tr class="bg-slate-100 text-slate-700 font-bold text-center border-b border-slate-200">
                     <th class="p-2 border-r border-slate-200">Ngày</th>
                     <th class="p-2 border-r border-slate-200">ĐỘI 1</th>

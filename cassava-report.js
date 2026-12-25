@@ -1454,29 +1454,29 @@
             </div>
 
             <!-- Bảng Nghiệm Thu -->
-            <div class="table-responsive">
+            <div class="sticky-table-wrap">
               <table class="w-full text-xs border-collapse">
-                <thead>
-                  <tr class="bg-amber-100/80 text-slate-900 font-extrabold text-center border-b border-slate-300">
-                    <th rowspan="2" class="p-2 border-r border-slate-300 w-12">STT</th>
-                    <th rowspan="2" class="p-2 border-r border-slate-300 min-w-[210px] text-left">Nội dung công việc</th>
-                    <th rowspan="2" class="p-2 border-r border-slate-300 w-12">ĐVT</th>
-                    <th class="p-2 border-r border-slate-300 w-24">KẾ HOẠCH<br>NĂM</th>
-                    <th class="p-2 border-r border-slate-300 w-28">LŨY KẾ ĐÃ<br>THỰC HIỆN</th>
-                    <th class="p-2 border-r border-slate-300 w-24">KẾ HOẠCH<br>THÁNG</th>
-                    <th colspan="4" class="p-2 border-r border-slate-300 bg-amber-200/70">THỰC HIỆN TRONG KỲ NGHIỆM THU</th>
-                    <th rowspan="2" class="p-2 border-r border-slate-300 w-20">% So KH<br>Năm</th>
-                    <th rowspan="2" class="p-2 border-r border-slate-300 min-w-[130px]">Ghi chú</th>
-                    <th rowspan="2" class="p-2 w-14">Trạng<br>thái</th>
+                <thead class="sticky top-0 z-20">
+                  <tr class="bg-amber-100 text-slate-900 font-extrabold text-center border-b border-slate-300">
+                    <th rowspan="2" class="p-2 border-r border-b border-slate-300 w-12 bg-amber-100">STT</th>
+                    <th rowspan="2" class="p-2 border-r border-b border-slate-300 min-w-[210px] text-left bg-amber-100">Nội dung công việc</th>
+                    <th rowspan="2" class="p-2 border-r border-b border-slate-300 w-12 bg-amber-100">ĐVT</th>
+                    <th class="p-2 border-r border-b border-slate-300 w-24 bg-amber-100">KẾ HOẠCH<br>NĂM</th>
+                    <th class="p-2 border-r border-b border-slate-300 w-28 bg-amber-100">LŨY KẾ ĐÃ<br>THỰC HIỆN</th>
+                    <th class="p-2 border-r border-b border-slate-300 w-24 bg-amber-100">KẾ HOẠCH<br>THÁNG</th>
+                    <th colspan="4" class="p-2 border-r border-b border-slate-300 bg-amber-200">THỰC HIỆN TRONG KỲ NGHIỆM THU</th>
+                    <th rowspan="2" class="p-2 border-r border-b border-slate-300 w-20 bg-amber-100">% So KH<br>Năm</th>
+                    <th rowspan="2" class="p-2 border-r border-b border-slate-300 min-w-[130px] bg-amber-100">Ghi chú</th>
+                    <th rowspan="2" class="p-2 border-b border-slate-300 w-14 bg-amber-100">Trạng<br>thái</th>
                   </tr>
                   <tr class="bg-amber-50 text-slate-700 font-bold text-center border-b border-slate-300 text-[11px]">
-                    <th class="p-1.5 border-r border-slate-300">S.Lượng</th>
-                    <th class="p-1.5 border-r border-slate-300">S.Lượng</th>
-                    <th class="p-1.5 border-r border-slate-300">S.Lượng</th>
-                    <th class="p-1.5 border-r border-slate-300 bg-sky-50 text-sky-900">S.Lượng</th>
-                    <th class="p-1.5 border-r border-slate-300">Định mức (Riel)</th>
-                    <th class="p-1.5 border-r border-slate-300 bg-emerald-50 text-emerald-900">Thành tiền (Riel)</th>
-                    <th class="p-1.5 border-r border-slate-300">Nhiên liệu (lít)</th>
+                    <th class="p-1.5 border-r border-b border-slate-300 bg-amber-50">S.Lượng</th>
+                    <th class="p-1.5 border-r border-b border-slate-300 bg-amber-50">S.Lượng</th>
+                    <th class="p-1.5 border-r border-b border-slate-300 bg-amber-50">S.Lượng</th>
+                    <th class="p-1.5 border-r border-b border-slate-300 bg-sky-50 text-sky-900">S.Lượng</th>
+                    <th class="p-1.5 border-r border-b border-slate-300 bg-amber-50">Định mức (Riel)</th>
+                    <th class="p-1.5 border-r border-b border-slate-300 bg-emerald-50 text-emerald-900">Thành tiền (Riel)</th>
+                    <th class="p-1.5 border-r border-b border-slate-300 bg-amber-50">Nhiên liệu (lít)</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1781,7 +1781,7 @@
       }
 
       return `
-        <div class="table-responsive max-h-[70vh]">
+        <div class="sticky-table-wrap">
           <table class="w-full text-xs border-collapse">
             <thead class="sticky top-0 z-20">
               <tr class="bg-slate-800 text-white font-bold text-center">
@@ -1963,7 +1963,7 @@
       }
 
       return `
-        <div class="table-responsive max-h-[70vh]">
+        <div class="sticky-table-wrap">
           <table class="w-full text-xs border-collapse">
             <thead class="sticky top-0 z-20">
               <tr class="bg-slate-800 text-white font-bold text-center">
@@ -2069,18 +2069,18 @@
               </div>
               <span class="text-[11px] text-emerald-200">${lotGroups.length} lô/thửa</span>
             </div>
-            <div class="overflow-x-auto">
+            <div class="sticky-table-wrap max-h-[45vh]">
               <table class="w-full text-xs border-collapse">
-                <thead>
+                <thead class="sticky top-0 z-20">
                   <tr class="bg-emerald-50 text-emerald-900 font-bold text-center border-b border-slate-200">
-                    <th class="p-2 border-r border-slate-200">Tên Đội</th>
-                    <th class="p-2 border-r border-slate-200">Tên Lô</th>
-                    <th class="p-2 border-r border-slate-200">Thửa</th>
-                    <th class="p-2 border-r border-slate-200">Diện tích (ha)</th>
-                    <th class="p-2 border-r border-slate-200">Số chuyến</th>
-                    <th class="p-2 border-r border-slate-200">Tổng sản lượng (Tấn)</th>
-                    <th class="p-2 border-r border-slate-200">Năng suất (Tấn/ha)</th>
-                    <th class="p-2">Ghi chú</th>
+                    <th class="p-2 border-r border-b border-slate-200 bg-emerald-50">Tên Đội</th>
+                    <th class="p-2 border-r border-b border-slate-200 bg-emerald-50">Tên Lô</th>
+                    <th class="p-2 border-r border-b border-slate-200 bg-emerald-50">Thửa</th>
+                    <th class="p-2 border-r border-b border-slate-200 bg-emerald-50">Diện tích (ha)</th>
+                    <th class="p-2 border-r border-b border-slate-200 bg-emerald-50">Số chuyến</th>
+                    <th class="p-2 border-r border-b border-slate-200 bg-emerald-50">Tổng sản lượng (Tấn)</th>
+                    <th class="p-2 border-r border-b border-slate-200 bg-emerald-50">Năng suất (Tấn/ha)</th>
+                    <th class="p-2 border-b border-slate-200 bg-emerald-50">Ghi chú</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2120,23 +2120,23 @@
 
           <!-- Bảng nhập liệu 12 cột -->
           <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-            <div class="overflow-x-auto">
+            <div class="sticky-table-wrap">
               <table class="w-full text-xs border-collapse">
-                <thead>
+                <thead class="sticky top-0 z-20">
                   <tr style="background-color: #b8dce8;" class="text-slate-900 font-bold text-center border-b border-slate-400">
-                    <th class="p-2 border-r border-slate-400 min-w-[95px]">Tên Đội</th>
-                    <th class="p-2 border-r border-slate-400 min-w-[70px]">Tên Lô</th>
-                    <th class="p-2 border-r border-slate-400 min-w-[65px]">Thửa</th>
-                    <th class="p-2 border-r border-slate-400 min-w-[80px]">Diện tích</th>
-                    <th class="p-2 border-r border-slate-400 min-w-[80px]">Giống</th>
-                    <th class="p-2 border-r border-slate-400 min-w-[115px]">Ngày thu hoạch</th>
-                    <th class="p-2 border-r border-slate-400 min-w-[75px]">Xe chở</th>
-                    <th class="p-2 border-r border-slate-400 min-w-[90px]">Sản lượng<br>(Tấn)</th>
-                    <th class="p-2 border-r border-slate-400 min-w-[95px]">Đơn giá<br>(Riel)</th>
-                    <th class="p-2 border-r border-slate-400 min-w-[110px]">Thành tiền<br>(Riel)</th>
-                    <th class="p-2 border-r border-slate-400 min-w-[110px]">Nhóm thu hoạch</th>
-                    <th class="p-2 border-r border-slate-400 min-w-[120px]">Ghi chú</th>
-                    <th class="p-2 w-10">Xóa</th>
+                    <th style="background-color: #b8dce8;" class="p-2 border-r border-b border-slate-400 min-w-[95px]">Tên Đội</th>
+                    <th style="background-color: #b8dce8;" class="p-2 border-r border-b border-slate-400 min-w-[70px]">Tên Lô</th>
+                    <th style="background-color: #b8dce8;" class="p-2 border-r border-b border-slate-400 min-w-[65px]">Thửa</th>
+                    <th style="background-color: #b8dce8;" class="p-2 border-r border-b border-slate-400 min-w-[80px]">Diện tích</th>
+                    <th style="background-color: #b8dce8;" class="p-2 border-r border-b border-slate-400 min-w-[80px]">Giống</th>
+                    <th style="background-color: #b8dce8;" class="p-2 border-r border-b border-slate-400 min-w-[115px]">Ngày thu hoạch</th>
+                    <th style="background-color: #b8dce8;" class="p-2 border-r border-b border-slate-400 min-w-[75px]">Xe chở</th>
+                    <th style="background-color: #b8dce8;" class="p-2 border-r border-b border-slate-400 min-w-[90px]">Sản lượng<br>(Tấn)</th>
+                    <th style="background-color: #b8dce8;" class="p-2 border-r border-b border-slate-400 min-w-[95px]">Đơn giá<br>(Riel)</th>
+                    <th style="background-color: #b8dce8;" class="p-2 border-r border-b border-slate-400 min-w-[110px]">Thành tiền<br>(Riel)</th>
+                    <th style="background-color: #b8dce8;" class="p-2 border-r border-b border-slate-400 min-w-[110px]">Nhóm thu hoạch</th>
+                    <th style="background-color: #b8dce8;" class="p-2 border-r border-b border-slate-400 min-w-[120px]">Ghi chú</th>
+                    <th style="background-color: #b8dce8;" class="p-2 border-b border-slate-400 w-10">Xóa</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2237,9 +2237,9 @@
             </div>
           </div>
 
-          <div class="table-responsive max-h-[68vh]">
+          <div class="sticky-table-wrap max-h-[68vh]">
             <table class="w-full text-xs border-collapse">
-              <thead class="sticky top-0 z-10">
+              <thead class="sticky top-0 z-20">
                 <tr class="bg-emerald-900 text-white font-bold text-center">
                   <th class="p-2.5 border-r border-emerald-800 w-16">Tọa độ</th>
                   <th class="p-2.5 border-r border-emerald-800 w-20">Đội</th>
