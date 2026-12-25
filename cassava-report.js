@@ -290,6 +290,8 @@
       this.parcelSearch = '';
       this.parcelStatusFilter = 'ALL'; // 'ALL' | 'FLOODED' | 'HARVESTED' | 'UNHARVESTED'
       this.changeSearch = '';
+      this.acceptanceSearch = '';
+      this.acceptanceSelectedGroups = new Set(); // Rỗng = hiện tất cả 13 hạng mục; có giá trị (VD: '8','10') = chỉ hiện các mục đã chọn
 
       this.rows = this.loadRows();
       this.parcels = this.loadParcels();
@@ -1041,6 +1043,73 @@
       return { groups, grandTotal, plantedArea, parcelCount: parcels.length };
     }
 
+    // Lọc các hạng mục công việc trong Bảng Tổng Nghiệm Thu Tháng theo mục đã chọn + ô tìm kiếm + cờ "OK"
+    getFilteredAcceptanceView(acc) {
+      const cfg = this.acceptanceCfg;
+      const hasGroupFilter = this.acceptanceSelectedGroups && this.acceptanceSelectedGroups.size > 0;
+      const q = String(this.acceptanceSearch || '').trim().toLowerCase();
+      const isFiltered = hasGroupFilter || !!q || !!cfg.onlyActive;
+
+      const visibleGroups = [];
+      (acc.groups || []).forEach(g => {
+        const p = g.parentRow;
+        if (hasGroupFilter && !this.acceptanceSelectedGroups.has(String(p.stt))) return;
+        if (cfg.onlyActive && !p.isOk) return;
+
+        let matchedChildren = g.children.filter(c => !(cfg.onlyActive && !c.isOk));
+        if (q) {
+          const parentHay = `${p.stt} ${p.name}`.toLowerCase();
+          if (!parentHay.includes(q)) {
+            matchedChildren = matchedChildren.filter(c => `${c.stt} ${c.name} ${c.ghiChu || ''}`.toLowerCase().includes(q));
+            if (matchedChildren.length === 0) return;
+          }
+        }
+
+        // Nếu đang tìm kiếm con cụ thể (VD: "Lần 2"), tính lại dòng tổng nhóm cha đúng theo các con đang hiển thị
+        const sumC = (k) => Math.round(matchedChildren.reduce((s, c) => s + (c[k] || 0), 0) * 100) / 100;
+        const pKhNam = q ? sumC('khNam') : p.khNam;
+        const pPeriod = q ? sumC('periodQty') : p.periodQty;
+        const pThanhTien = q ? Math.round(matchedChildren.reduce((s, c) => s + (c.thanhTien || 0), 0)) : p.thanhTien;
+        const pPct = pKhNam > 0 && pPeriod > 0 ? (pPeriod / pKhNam) * 100 : 0;
+
+        visibleGroups.push({
+          parentRow: q ? {
+            ...p,
+            khNam: pKhNam,
+            cumQty: sumC('cumQty'),
+            totalAllTime: sumC('totalAllTime'),
+            khThang: sumC('khThang'),
+            periodQty: pPeriod,
+            thanhTien: pThanhTien,
+            nhienLieu: sumC('nhienLieu'),
+            pct: pPct,
+            isOk: pPeriod > 0
+          } : p,
+          children: matchedChildren
+        });
+      });
+
+      const haGroups = visibleGroups.filter(g => g.parentRow.unit !== 'Tấn');
+      const tonGroups = visibleGroups.filter(g => g.parentRow.unit === 'Tấn');
+      const onlyTonsVisible = haGroups.length === 0 && tonGroups.length > 0;
+      const qtySource = onlyTonsVisible ? tonGroups : haGroups;
+
+      const visibleTotals = {
+        unitLabel: onlyTonsVisible ? 'Tấn' : 'Ha',
+        khNam: Math.round(qtySource.reduce((s, g) => s + g.parentRow.khNam, 0) * 100) / 100,
+        cumQty: Math.round(qtySource.reduce((s, g) => s + g.parentRow.cumQty, 0) * 100) / 100,
+        khThang: Math.round(qtySource.reduce((s, g) => s + g.parentRow.khThang, 0) * 100) / 100,
+        periodQty: Math.round(qtySource.reduce((s, g) => s + g.parentRow.periodQty, 0) * 100) / 100,
+        thanhTien: Math.round(visibleGroups.reduce((s, g) => s + g.parentRow.thanhTien, 0)),
+        nhienLieu: Math.round(visibleGroups.reduce((s, g) => s + g.parentRow.nhienLieu, 0) * 100) / 100
+      };
+      visibleTotals.pct = visibleTotals.khNam > 0 && visibleTotals.periodQty > 0
+        ? (visibleTotals.periodQty / visibleTotals.khNam) * 100
+        : 0;
+
+      return { visibleGroups, visibleTotals, isFiltered, hasGroupFilter };
+    }
+
     // ==================== MOUNT & MAIN SHELL RENDER ====================
     mount(containerId, context = {}) {
       const isAdmin = context.mode === 'admin' || context.team === 'ADMIN';
@@ -1398,9 +1467,29 @@
           </div>
 
           <!-- BẢNG TỔNG NGHIỆM THU THÁNG (Tương đương Sheet 2 "TỔNG NGHIỆM THU THÁNG") -->
+          ${(() => {
+            const viewAcc = this.getFilteredAcceptanceView(acc);
+            const shortAccNames = {
+              '1': '1. Ủi đất',
+              '2': '2. Phun trước cày',
+              '3': '3. Cày 3 chảo',
+              '4': '4. Úp luống',
+              '5': '5. Trồng mới',
+              '6': '6. Trồng dặm',
+              '7': '7. Phòng bệnh',
+              '8': '8. Phun diệt cỏ',
+              '9': '9. Làm cỏ tay',
+              '10': '10. Bón phân',
+              '11': '11. Phun bọc biên',
+              '12': '12. Phát dây leo',
+              '13': '13. Thu hoạch mì'
+            };
+            const selectedCount = this.acceptanceSelectedGroups.size;
+            return `
           <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-            <!-- Bộ lọc Kỳ Lũy Kế & Kỳ Nghiệm Thu -->
-            <div class="p-4 bg-slate-50 border-b border-slate-200 space-y-3">
+            <!-- Khung điều khiển chuyên nghiệp & gọn gàng -->
+            <div class="p-3.5 sm:p-4 bg-slate-50/90 border-b border-slate-200 space-y-3">
+              <!-- Hàng 1: Tiêu đề & Công tắc nhanh -->
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 class="font-extrabold text-sm text-slate-800 uppercase flex items-center gap-2">
@@ -1408,47 +1497,113 @@
                     <span>Bảng Tổng Hợp Công Việc Thực Hiện & Nghiệm Thu Mì Năm 2026</span>
                   </h3>
                   <p class="text-[11px] text-slate-500 mt-0.5">
-                    Tự động tổng hợp (SUMIFS) khối lượng theo ngày thực hiện trực tiếp từ ${acc.parcelCount} thửa Vụ Hè Thu
+                    Tự động tổng hợp (SUMIFS) trực tiếp từ <b>${acc.parcelCount} thửa</b> Vụ Hè Thu
+                    ${viewAcc.isFiltered ? `• <span class="text-emerald-700 font-bold">Đang hiển thị ${viewAcc.visibleGroups.length}/13 hạng mục</span>` : ''}
                   </p>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2 text-xs">
-                  <label class="inline-flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-semibold text-slate-700 cursor-pointer">
+                  <label class="inline-flex items-center gap-1.5 bg-white border border-slate-300 hover:border-emerald-400 rounded-lg px-2.5 py-1.5 font-semibold text-slate-700 cursor-pointer transition">
                     <input type="checkbox" data-acc-filter="onlyActive" ${cfg.onlyActive ? 'checked' : ''} class="accent-emerald-600 rounded">
-                    <span>Chỉ hiện mục có phát sinh trong kỳ ("OK")</span>
+                    <span>Chỉ mục phát sinh ("OK")</span>
                   </label>
-                  <label class="inline-flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-semibold text-slate-700 cursor-pointer" title="Cộng cả các thửa đã nhập diện tích nhưng bỏ trống cột Ngày thực hiện vào cột Lũy kế">
+                  <label class="inline-flex items-center gap-1.5 bg-white border border-slate-300 hover:border-sky-400 rounded-lg px-2.5 py-1.5 font-semibold text-slate-700 cursor-pointer transition" title="Cộng cả các thửa đã nhập diện tích nhưng bỏ trống cột Ngày thực hiện vào cột Lũy kế">
                     <input type="checkbox" data-acc-filter="includeUndatedInCum" ${cfg.includeUndatedInCum ? 'checked' : ''} class="accent-sky-600 rounded">
-                    <span>Gộp cả thửa chưa ghi ngày vào Lũy kế</span>
+                    <span>Gộp thửa chưa ghi ngày</span>
                   </label>
                 </div>
               </div>
 
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-2.5 flex flex-wrap items-center gap-2">
-                  <span class="font-extrabold text-emerald-900 uppercase text-[11px] w-full">1. Mốc Lũy Kế Đã Thực Hiện:</span>
-                  <input type="date" data-acc-date="cumStart" value="${cfg.cumStart}" class="flex-1 bg-white border border-emerald-300 rounded-lg px-2 py-1 font-bold text-slate-800 outline-none">
-                  <span class="text-slate-400">→</span>
-                  <input type="date" data-acc-date="cumEnd" value="${cfg.cumEnd}" class="flex-1 bg-white border border-emerald-300 rounded-lg px-2 py-1 font-bold text-slate-800 outline-none">
+              <!-- Hàng 2: 3 khối chọn thời gian (Lũy kế | Kỳ nghiệm thu | Chọn nhanh tháng) -->
+              <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 text-xs">
+                <div class="lg:col-span-4 bg-emerald-50/70 border border-emerald-200 rounded-xl p-2.5 flex flex-wrap items-center gap-1.5">
+                  <span class="font-extrabold text-emerald-900 uppercase text-[10px] tracking-wide w-full">1. Mốc Lũy Kế Đã Thực Hiện</span>
+                  <input type="date" data-acc-date="cumStart" value="${cfg.cumStart}" class="flex-1 min-w-[110px] bg-white border border-emerald-300 rounded-lg px-2 py-1 font-bold text-slate-800 outline-none">
+                  <span class="text-slate-400 font-bold">→</span>
+                  <input type="date" data-acc-date="cumEnd" value="${cfg.cumEnd}" class="flex-1 min-w-[110px] bg-white border border-emerald-300 rounded-lg px-2 py-1 font-bold text-slate-800 outline-none">
                 </div>
 
-                <div class="bg-amber-50/80 border border-amber-200 rounded-xl p-2.5 flex flex-wrap items-center gap-2">
-                  <span class="font-extrabold text-amber-900 uppercase text-[11px] w-full">2. Kỳ Nghiệm Thu Tháng Đang Xem:</span>
-                  <input type="date" data-acc-date="periodStart" value="${cfg.periodStart}" class="flex-1 bg-white border border-amber-300 rounded-lg px-2 py-1 font-bold text-slate-800 outline-none">
-                  <span class="text-slate-400">→</span>
-                  <input type="date" data-acc-date="periodEnd" value="${cfg.periodEnd}" class="flex-1 bg-white border border-amber-300 rounded-lg px-2 py-1 font-bold text-slate-800 outline-none">
+                <div class="lg:col-span-4 bg-amber-50/80 border border-amber-200 rounded-xl p-2.5 flex flex-wrap items-center gap-1.5">
+                  <span class="font-extrabold text-amber-900 uppercase text-[10px] tracking-wide w-full">2. Kỳ Nghiệm Thu Tháng Đang Xem</span>
+                  <input type="date" data-acc-date="periodStart" value="${cfg.periodStart}" class="flex-1 min-w-[110px] bg-white border border-amber-300 rounded-lg px-2 py-1 font-bold text-slate-800 outline-none">
+                  <span class="text-slate-400 font-bold">→</span>
+                  <input type="date" data-acc-date="periodEnd" value="${cfg.periodEnd}" class="flex-1 min-w-[110px] bg-white border border-amber-300 rounded-lg px-2 py-1 font-bold text-slate-800 outline-none">
                 </div>
 
-                <div class="bg-white border border-slate-200 rounded-xl p-2.5 flex flex-col justify-center">
-                  <span class="font-extrabold text-slate-600 uppercase text-[11px] mb-1">Chọn nhanh tháng nghiệm thu 2026:</span>
-                  <div class="flex flex-wrap gap-1">
-                    ${Array.from({ length: 12 }, (_, i) => i + 1).map(m => `
-                      <button type="button" data-acc-quick-month="${m}"
-                        class="px-2 py-0.5 rounded bg-slate-100 hover:bg-emerald-600 hover:text-white text-[11px] font-bold text-slate-700 transition cursor-pointer">
-                        T${m}
-                      </button>
-                    `).join('')}
+                <div class="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-2.5 flex flex-col justify-center">
+                  <span class="font-extrabold text-slate-500 uppercase text-[10px] tracking-wide mb-1.5">Chọn nhanh tháng 2026</span>
+                  <div class="grid grid-cols-6 gap-1">
+                    ${Array.from({ length: 12 }, (_, i) => i + 1).map(m => {
+                      const isCurM = String(cfg.reportMonthLabel) === String(m);
+                      return `
+                        <button type="button" data-acc-quick-month="${m}"
+                          class="py-0.5 rounded-md text-[11px] font-bold transition cursor-pointer ${isCurM ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-100 hover:bg-emerald-600 hover:text-white text-slate-700'}">
+                          T${m}
+                        </button>
+                      `;
+                    }).join('')}
                   </div>
+                </div>
+              </div>
+
+              <!-- Hàng 3: Bộ Lọc & Tìm Kiếm Hạng Mục Công Việc Cụ Thể (Chọn 1 hoặc nhiều mục, ẩn hết mục khác) -->
+              <div class="bg-white border border-slate-200 rounded-xl p-3 space-y-2.5 text-xs">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="font-extrabold text-slate-700 uppercase text-[11px] flex items-center gap-1.5">
+                      <i class="fa-solid fa-filter text-emerald-600"></i>
+                      <span>Lọc Hạng Mục Công Việc</span>
+                    </span>
+                    <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${viewAcc.isFiltered ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}">
+                      ${selectedCount > 0 ? `Đã chọn ${selectedCount} mục` : `Tất cả 13 mục`}
+                    </span>
+                  </div>
+
+                  <div class="flex flex-wrap items-center gap-2 flex-1 sm:flex-initial justify-end">
+                    <div class="relative w-full sm:w-64">
+                      <i class="fa-solid fa-magnifying-glass text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px]"></i>
+                      <input type="text" data-acc-search="1" value="${this.escapeHtml(this.acceptanceSearch)}"
+                        placeholder="Tìm tên hạng mục (VD: bón phân, phun cỏ, thu hoạch)..."
+                        class="w-full pl-7 pr-7 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-medium text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 outline-none">
+                      ${this.acceptanceSearch ? `
+                        <button type="button" data-acc-clear-search="1" title="Xóa từ khóa"
+                          class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-500 cursor-pointer">
+                          <i class="fa-solid fa-circle-xmark"></i>
+                        </button>
+                      ` : ''}
+                    </div>
+                    ${(selectedCount > 0 || this.acceptanceSearch || cfg.onlyActive) ? `
+                      <button type="button" data-acc-reset-filters="1"
+                        class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1 transition cursor-pointer shrink-0">
+                        <i class="fa-solid fa-rotate-left text-[10px]"></i>
+                        <span>Hiện tất cả</span>
+                      </button>
+                    ` : ''}
+                  </div>
+                </div>
+
+                <!-- Lưới 14 nút chọn gọn gàng (Tất cả + 13 hạng mục công việc) — bấm chọn 1 hoặc nhiều mục cùng lúc -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 gap-1.5">
+                  <button type="button" data-acc-group-toggle="ALL"
+                    class="border px-2 py-1.5 rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1 transition cursor-pointer ${selectedCount === 0 ? 'bg-emerald-700 text-white border-emerald-800 shadow-sm' : 'bg-slate-50 hover:bg-emerald-50 text-slate-700 border-slate-200'}">
+                    <i class="fa-solid fa-layer-group text-[10px]"></i>
+                    <span>Tất cả (13)</span>
+                  </button>
+                  ${acc.groups.map(g => {
+                    const stt = String(g.parentRow.stt);
+                    const isSelected = this.acceptanceSelectedGroups.has(stt);
+                    const hasPeriodData = g.parentRow.isOk;
+                    return `
+                      <button type="button" data-acc-group-toggle="${stt}"
+                        title="Bấm để chỉ xem (hoặc gộp thêm) hạng mục ${this.escapeHtml(g.parentRow.name)}"
+                        class="border px-2 py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-between gap-1 transition cursor-pointer min-w-0 ${isSelected
+                          ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm ring-1 ring-emerald-700'
+                          : 'bg-slate-50 hover:bg-emerald-50 text-slate-700 border-slate-200 hover:border-emerald-300'}">
+                        <span class="truncate">${shortAccNames[stt] || (stt + '. ' + g.parentRow.name)}</span>
+                        ${hasPeriodData ? `<span class="w-1.5 h-1.5 rounded-full shrink-0 ${isSelected ? 'bg-amber-300' : 'bg-emerald-500'}" title="Có phát sinh trong kỳ"></span>` : ''}
+                      </button>
+                    `;
+                  }).join('')}
                 </div>
               </div>
             </div>
@@ -1480,9 +1635,14 @@
                   </tr>
                 </thead>
                 <tbody>
-                  ${acc.groups.map(g => {
+                  ${viewAcc.visibleGroups.length === 0 ? `
+                    <tr>
+                      <td colspan="13" class="p-8 text-center text-slate-400 italic">
+                        Không có hạng mục công việc nào khớp với bộ lọc hiện tại. Bấm <b>"Hiện tất cả"</b> để xem lại toàn bộ 13 hạng mục.
+                      </td>
+                    </tr>
+                  ` : viewAcc.visibleGroups.map(g => {
                     const p = g.parentRow;
-                    if (cfg.onlyActive && !p.isOk) return '';
                     const parentHtml = `
                       <tr class="bg-cyan-50/90 font-extrabold text-slate-900 border-b border-slate-300 text-center">
                         <td class="p-2 border-r border-slate-200">${p.stt}</td>
@@ -1502,7 +1662,6 @@
                     `;
 
                     const childrenHtml = g.children.map(c => {
-                      if (cfg.onlyActive && !c.isOk) return '';
                       return `
                         <tr class="hover:bg-slate-50 border-b border-slate-200 text-center">
                           <td class="p-1.5 border-r border-slate-200 text-slate-500 font-semibold">${c.stt}</td>
@@ -1560,20 +1719,26 @@
                 </tbody>
                 <tfoot>
                   <tr class="bg-emerald-100 text-emerald-950 font-black border-t-2 border-emerald-700 text-center">
-                    <td colspan="3" class="p-2.5 border-r border-slate-300 uppercase">Tổng cộng (Ha)</td>
-                    <td class="p-2.5 border-r border-slate-300 text-right">${this.fmtNum(acc.grandTotal.khNam)}</td>
-                    <td class="p-2.5 border-r border-slate-300 text-right">${this.fmtNum(acc.grandTotal.cumQty)}</td>
-                    <td class="p-2.5 border-r border-slate-300 text-right">${this.fmtNum(acc.grandTotal.khThang)}</td>
-                    <td class="p-2.5 border-r border-slate-300 text-right text-sky-900">${this.fmtNum(acc.grandTotal.periodQty)}</td>
+                    <td colspan="3" class="p-2.5 border-r border-slate-300 uppercase">
+                      ${viewAcc.isFiltered
+                        ? `Tổng cộng (${viewAcc.visibleTotals.unitLabel} • ${viewAcc.visibleGroups.length}/13 mục)`
+                        : `Tổng cộng (${viewAcc.visibleTotals.unitLabel})`}
+                    </td>
+                    <td class="p-2.5 border-r border-slate-300 text-right">${this.fmtNum(viewAcc.visibleTotals.khNam)}</td>
+                    <td class="p-2.5 border-r border-slate-300 text-right">${this.fmtNum(viewAcc.visibleTotals.cumQty)}</td>
+                    <td class="p-2.5 border-r border-slate-300 text-right">${this.fmtNum(viewAcc.visibleTotals.khThang)}</td>
+                    <td class="p-2.5 border-r border-slate-300 text-right text-sky-900">${this.fmtNum(viewAcc.visibleTotals.periodQty)}</td>
                     <td class="p-2.5 border-r border-slate-300"></td>
-                    <td class="p-2.5 border-r border-slate-300 text-right text-emerald-900 text-sm">${this.fmtInt(acc.grandTotal.thanhTien)}</td>
-                    <td class="p-2.5 border-r border-slate-300 text-right">${this.fmtNum(acc.grandTotal.nhienLieu)}</td>
-                    <td class="p-2.5 border-r border-slate-300">${acc.grandTotal.pct > 0 ? acc.grandTotal.pct.toFixed(1) + '%' : '-'}</td>
+                    <td class="p-2.5 border-r border-slate-300 text-right text-emerald-900 text-sm">${this.fmtInt(viewAcc.visibleTotals.thanhTien)}</td>
+                    <td class="p-2.5 border-r border-slate-300 text-right">${this.fmtNum(viewAcc.visibleTotals.nhienLieu)}</td>
+                    <td class="p-2.5 border-r border-slate-300">${viewAcc.visibleTotals.pct > 0 ? viewAcc.visibleTotals.pct.toFixed(1) + '%' : '-'}</td>
                     <td colspan="2" class="p-2.5"></td>
                   </tr>
                 </tfoot>
               </table>
             </div>
+            `;
+          })()}
 
             <!-- Khung Chữ Ký Nghiệm Thu 6 Bên -->
             <div class="p-4 bg-slate-50/60 border-t border-slate-200">
@@ -3643,6 +3808,58 @@
         });
       });
 
+      // Bộ lọc chọn 1 hoặc nhiều hạng mục công việc cụ thể
+      container.querySelectorAll('[data-acc-group-toggle]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const stt = btn.getAttribute('data-acc-group-toggle');
+          if (stt === 'ALL') {
+            this.acceptanceSelectedGroups.clear();
+          } else {
+            if (this.acceptanceSelectedGroups.has(stt)) {
+              this.acceptanceSelectedGroups.delete(stt);
+            } else {
+              this.acceptanceSelectedGroups.add(stt);
+            }
+          }
+          this.render(containerId);
+        });
+      });
+
+      const accSearchInp = container.querySelector('[data-acc-search]');
+      if (accSearchInp) {
+        accSearchInp.addEventListener('input', () => {
+          const cursorPos = accSearchInp.selectionStart;
+          this.acceptanceSearch = accSearchInp.value;
+          this.render(containerId);
+          const nextInp = document.getElementById(containerId)?.querySelector('[data-acc-search]');
+          if (nextInp) {
+            nextInp.focus();
+            if (typeof cursorPos === 'number') {
+              try { nextInp.setSelectionRange(cursorPos, cursorPos); } catch (e) {}
+            }
+          }
+        });
+      }
+
+      const btnClearAccSearch = container.querySelector('[data-acc-clear-search]');
+      if (btnClearAccSearch) {
+        btnClearAccSearch.addEventListener('click', () => {
+          this.acceptanceSearch = '';
+          this.render(containerId);
+        });
+      }
+
+      const btnResetAccFilters = container.querySelector('[data-acc-reset-filters]');
+      if (btnResetAccFilters) {
+        btnResetAccFilters.addEventListener('click', () => {
+          this.acceptanceSelectedGroups.clear();
+          this.acceptanceSearch = '';
+          this.acceptanceCfg.onlyActive = false;
+          this.saveAcceptanceLocal();
+          this.render(containerId);
+        });
+      }
+
       container.querySelectorAll('[data-acc-quick-month]').forEach(btn => {
         btn.addEventListener('click', () => {
           const m = parseInt(btn.getAttribute('data-acc-quick-month'), 10);
@@ -4054,9 +4271,9 @@
         wsAcc.getRow(8).height = 20;
 
         let ar = 9;
-        acc.groups.forEach(g => {
+        const viewAccXlsx = this.getFilteredAcceptanceView(acc);
+        viewAccXlsx.visibleGroups.forEach(g => {
           const p = g.parentRow;
-          if (cfg.onlyActive && !p.isOk) return;
           setCell(wsAcc, ar, 1, p.stt, { bold: true, fill: 'FFE0F2FE' });
           setCell(wsAcc, ar, 2, p.name, { bold: true, align: 'left', fill: 'FFE0F2FE' });
           setCell(wsAcc, ar, 3, p.unit, { bold: true, fill: 'FFE0F2FE' });
@@ -4073,7 +4290,6 @@
           ar++;
 
           g.children.forEach(c => {
-            if (cfg.onlyActive && !c.isOk) return;
             setCell(wsAcc, ar, 1, c.stt);
             setCell(wsAcc, ar, 2, c.name, { align: 'left' });
             setCell(wsAcc, ar, 3, c.unit);
@@ -4092,15 +4308,15 @@
         });
 
         wsAcc.mergeCells(ar, 1, ar, 3);
-        setCell(wsAcc, ar, 1, 'Tổng cộng', { bold: true, fill: 'FFECFDF5' });
-        setCell(wsAcc, ar, 4, acc.grandTotal.khNam, { bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '#,##0.##' });
-        setCell(wsAcc, ar, 5, acc.grandTotal.cumQty, { bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '#,##0.##' });
-        setCell(wsAcc, ar, 6, acc.grandTotal.khThang, { bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '#,##0.##' });
-        setCell(wsAcc, ar, 7, acc.grandTotal.periodQty, { bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '#,##0.##' });
+        setCell(wsAcc, ar, 1, `Tổng cộng (${viewAccXlsx.visibleTotals.unitLabel})`, { bold: true, fill: 'FFECFDF5' });
+        setCell(wsAcc, ar, 4, viewAccXlsx.visibleTotals.khNam, { bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '#,##0.##' });
+        setCell(wsAcc, ar, 5, viewAccXlsx.visibleTotals.cumQty, { bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '#,##0.##' });
+        setCell(wsAcc, ar, 6, viewAccXlsx.visibleTotals.khThang, { bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '#,##0.##' });
+        setCell(wsAcc, ar, 7, viewAccXlsx.visibleTotals.periodQty, { bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '#,##0.##' });
         setCell(wsAcc, ar, 8, '', { fill: 'FFECFDF5' });
-        setCell(wsAcc, ar, 9, acc.grandTotal.thanhTien, { bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '#,##0' });
-        setCell(wsAcc, ar, 10, acc.grandTotal.nhienLieu, { bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '#,##0.##' });
-        setCell(wsAcc, ar, 11, acc.grandTotal.pct > 0 ? acc.grandTotal.pct / 100 : '', { bold: true, fill: 'FFECFDF5', numFmt: '0.0%' });
+        setCell(wsAcc, ar, 9, viewAccXlsx.visibleTotals.thanhTien, { bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '#,##0' });
+        setCell(wsAcc, ar, 10, viewAccXlsx.visibleTotals.nhienLieu, { bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '#,##0.##' });
+        setCell(wsAcc, ar, 11, viewAccXlsx.visibleTotals.pct > 0 ? viewAccXlsx.visibleTotals.pct / 100 : '', { bold: true, fill: 'FFECFDF5', numFmt: '0.0%' });
         setCell(wsAcc, ar, 12, '', { fill: 'FFECFDF5' });
         wsAcc.getRow(ar).height = 22;
         applyTableBorders(wsAcc, aStart, ar, 1, 12);
@@ -4305,12 +4521,12 @@
       }
       const teamScope = this.getEffectiveTeamScope(canViewAll, userTeam);
       const acc = this.computeAcceptanceData(teamScope);
+      const viewAccImg = this.getFilteredAcceptanceView(acc);
       const cfg = this.acceptanceCfg;
       const scopeTitle = teamScope === 'ALL' ? 'TOÀN CÔNG TY (3 ĐỘI)' : formatTeamLabel(teamScope).toUpperCase();
 
-      const rowsHtml = acc.groups.map(g => {
+      const rowsHtml = viewAccImg.visibleGroups.map(g => {
         const p = g.parentRow;
-        if (cfg.onlyActive && !p.isOk) return '';
         const pTr = `
           <tr style="background:#e0f2fe; font-weight:bold; text-align:center;">
             <td style="border:1px solid #000; padding:4px;">${p.stt}</td>
@@ -4328,7 +4544,6 @@
           </tr>
         `;
         const cTrs = g.children.map(c => {
-          if (cfg.onlyActive && !c.isOk) return '';
           return `
             <tr style="text-align:center;">
               <td style="border:1px solid #000; padding:4px;">${c.stt}</td>
@@ -4390,15 +4605,15 @@
           <tbody>${rowsHtml}</tbody>
           <tfoot>
             <tr style="background:#d1fae5; font-weight:bold; text-align:center;">
-              <td colspan="3" style="border:1px solid #000; padding:5px;">TỔNG CỘNG</td>
-              <td style="border:1px solid #000; padding:5px; text-align:right;">${this.fmtNum(acc.grandTotal.khNam)}</td>
-              <td style="border:1px solid #000; padding:5px; text-align:right;">${this.fmtNum(acc.grandTotal.cumQty)}</td>
-              <td style="border:1px solid #000; padding:5px; text-align:right;">${this.fmtNum(acc.grandTotal.khThang)}</td>
-              <td style="border:1px solid #000; padding:5px; text-align:right;">${this.fmtNum(acc.grandTotal.periodQty)}</td>
+              <td colspan="3" style="border:1px solid #000; padding:5px;">TỔNG CỘNG (${viewAccImg.visibleTotals.unitLabel})</td>
+              <td style="border:1px solid #000; padding:5px; text-align:right;">${this.fmtNum(viewAccImg.visibleTotals.khNam)}</td>
+              <td style="border:1px solid #000; padding:5px; text-align:right;">${this.fmtNum(viewAccImg.visibleTotals.cumQty)}</td>
+              <td style="border:1px solid #000; padding:5px; text-align:right;">${this.fmtNum(viewAccImg.visibleTotals.khThang)}</td>
+              <td style="border:1px solid #000; padding:5px; text-align:right;">${this.fmtNum(viewAccImg.visibleTotals.periodQty)}</td>
               <td style="border:1px solid #000; padding:5px;"></td>
-              <td style="border:1px solid #000; padding:5px; text-align:right;">${this.fmtInt(acc.grandTotal.thanhTien)}</td>
-              <td style="border:1px solid #000; padding:5px; text-align:right;">${this.fmtNum(acc.grandTotal.nhienLieu)}</td>
-              <td style="border:1px solid #000; padding:5px;">${acc.grandTotal.pct > 0 ? acc.grandTotal.pct.toFixed(1) + '%' : '-'}</td>
+              <td style="border:1px solid #000; padding:5px; text-align:right;">${this.fmtInt(viewAccImg.visibleTotals.thanhTien)}</td>
+              <td style="border:1px solid #000; padding:5px; text-align:right;">${this.fmtNum(viewAccImg.visibleTotals.nhienLieu)}</td>
+              <td style="border:1px solid #000; padding:5px;">${viewAccImg.visibleTotals.pct > 0 ? viewAccImg.visibleTotals.pct.toFixed(1) + '%' : '-'}</td>
               <td style="border:1px solid #000; padding:5px;"></td>
             </tr>
           </tfoot>
