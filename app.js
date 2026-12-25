@@ -3965,9 +3965,9 @@ class AppController {
             <thead class="bg-slate-100 font-bold text-center">
               <tr>
                 <th class="p-2 border w-12">STT</th>
-                <th class="p-2 border">Nội dung công việc</th>
-                <th class="p-2 border w-36">Địa điểm</th>
-                <th class="p-2 border">Lực lượng thực hiện</th>
+                <th class="p-2 border w-1/3">Nội dung công việc</th>
+                <th class="p-2 border w-1/3">Địa điểm</th>
+                <th class="p-2 border w-1/3">Lực lượng thực hiện</th>
                 <th class="p-2 border w-14 text-center">Xóa</th>
               </tr>
             </thead>

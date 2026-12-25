@@ -10,12 +10,12 @@ const appJs = fs.readFileSync('app.js', 'utf8');
 const swJs = fs.readFileSync('sw.js', 'utf8');
 
 // 1. Kiểm tra phiên bản chống cache
-if (!html.includes('app.js?v=67.0') || !html.includes('firebase-config.js?v=54.0')) {
-  console.error('FAIL: Script version query chưa được nâng lên v=67.0');
+if (!html.includes('app.js?v=68.0') || !html.includes('firebase-config.js?v=54.0')) {
+  console.error('FAIL: Script version query chưa được nâng lên v=68.0');
   process.exit(1);
 }
-if (!swJs.includes("CACHE_NAME = 'dnkc-vuon-cay-v90'")) {
-  console.error('FAIL: Service Worker CACHE_NAME chưa được nâng lên v90');
+if (!swJs.includes("CACHE_NAME = 'dnkc-vuon-cay-v91'")) {
+  console.error('FAIL: Service Worker CACHE_NAME chưa được nâng lên v91');
   process.exit(1);
 }
 const loginHtmlSection = html.split('id="screen-home"')[0] || html;
@@ -174,11 +174,18 @@ if (!appJs.includes('DEFAULT_TAPPING_ROWS_DOI_01') || !appJs.includes('DEFAULT_T
 }
 console.log('PASS 14: Đã cấu hình mặc định Đội 01, Đội 02 và Đội 03 đồng nhất để trống dữ liệu cạo mủ trong ngày và Công tác khác khi sang ngày mới.');
 
-// 15. Kiểm tra cú pháp JavaScript
+// 15. Kiểm tra chia đều 3 cột Công tác khác (Nội dung công việc, Địa điểm, Lực lượng thực hiện) trong mẫu xuất ảnh
+if (html.includes('width: 125px;') || html.includes('width: 215px;')) {
+  console.error('FAIL: Bảng Công tác khác trong mẫu xuất ảnh vẫn còn chia độ rộng lệch (125px / 215px)');
+  process.exit(1);
+}
+console.log('PASS 15: Bảng Công tác khác đã chia đều 3 cột Nội dung công việc, Địa điểm và Lực lượng thực hiện.');
+
+// 16. Kiểm tra cú pháp JavaScript
 execSync('node -c app.js');
 execSync('node -c firebase-config.js');
 execSync('node -c sw.js');
-console.log('PASS 15: Toàn bộ mã nguồn JavaScript chuẩn cú pháp 100%, không phát sinh lỗi.');
+console.log('PASS 16: Toàn bộ mã nguồn JavaScript chuẩn cú pháp 100%, không phát sinh lỗi.');
 
 console.log('======================================================================');
 console.log('===> CHÚC MỪNG: TOÀN BỘ KIỂM THỬ ĐẠT CHUẨN 100% XUẤT SẮC! <===');
