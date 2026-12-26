@@ -1141,6 +1141,21 @@
         .filter(r => r.team === userTeam);
     }
 
+    isUnfinishedNote(text) {
+      const raw = String(text || '').trim();
+      if (!raw) return false;
+      const lower = raw.toLowerCase();
+      const unfinishedPattern = /(^|[\s,.;:/()\-])(chưa|chua|không|khong|ko|đang|dang|còn|con|thiếu|thieu|chờ|cho|lỗi|loi|dở|chậm|cham|hủy|huy|trễ|tre|tạm|tam)(?=$|[\s,.;:/()\-])/i;
+      if (unfinishedPattern.test(lower)) return true;
+      const parts = lower
+        .split(/[;,]+/)
+        .map(p => p.replace(/^[.!\s]+|[.!\s]+$/g, ''))
+        .filter(Boolean);
+      if (parts.length === 0) return false;
+      const donePattern = /^(đã\s+|da\s+)?(ok|xong|hoàn\s*thành|hoan\s*thanh|đạt|dat|đủ|du)$/i;
+      return !parts.every(p => donePattern.test(p));
+    }
+
     buildLotGroups(visible) {
       const groupMap = new Map();
       visible.forEach(r => {
@@ -1185,6 +1200,14 @@
     render(containerId) {
       const container = document.getElementById(containerId);
       if (!container) return;
+
+      // Lưu vị trí cuộn của mọi bảng trước khi render lại để không bị nhảy về hàng đầu tiên
+      const savedScrolls = [];
+      container.querySelectorAll('.sticky-table-wrap').forEach((wrap, i) => {
+        const key = wrap.getAttribute('data-scroll-key') || `idx_${i}`;
+        savedScrolls.push({ key, top: wrap.scrollTop, left: wrap.scrollLeft });
+      });
+
       const ctx = this.mountedContainers.get(containerId) || { isAdmin: false, readOnly: false, viewAllTeams: false, userTeam: 'Đội 02' };
       const { isAdmin, readOnly, viewAllTeams, userTeam } = ctx;
       const canViewAll = !!(viewAllTeams || isAdmin);
@@ -1306,6 +1329,19 @@
 
       const defaultTeamForNew = canViewAll ? (this.filterTeam !== 'ALL' ? this.filterTeam : 'Đội 01') : userTeam;
       this.bindShellAndTabEvents(containerId, defaultTeamForNew, canViewAll, readOnly, userTeam);
+
+      // Khôi phục vị trí cuộn cho các bảng sau khi render lại
+      if (savedScrolls.length > 0) {
+        const scrollMap = new Map(savedScrolls.map(s => [s.key, s]));
+        container.querySelectorAll('.sticky-table-wrap').forEach((wrap, i) => {
+          const key = wrap.getAttribute('data-scroll-key') || `idx_${i}`;
+          const pos = scrollMap.get(key);
+          if (pos) {
+            wrap.scrollTop = pos.top;
+            wrap.scrollLeft = pos.left;
+          }
+        });
+      }
     }
 
     // ==================== TAB 1: TỔNG QUAN & NGHIỆM THU THÁNG ====================
@@ -2213,15 +2249,15 @@
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
               <div class="text-[11px] font-semibold text-slate-400 uppercase">Tổng Sản Lượng Chuyến Xe</div>
-              <div class="text-lg font-black text-emerald-700 mt-0.5">${this.fmtNum(totalQty)} <span class="text-xs font-semibold text-slate-500">Tấn</span></div>
+              <div class="text-lg font-black text-emerald-700 mt-0.5"><span data-harvest-role="kpi-qty">${this.fmtNum(totalQty)}</span> <span class="text-xs font-semibold text-slate-500">Tấn</span></div>
             </div>
             <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
               <div class="text-[11px] font-semibold text-slate-400 uppercase">Tổng Thành Tiền</div>
-              <div class="text-lg font-black text-amber-700 mt-0.5">${this.fmtInt(totalAmount)} <span class="text-xs font-semibold text-slate-500">Riel</span></div>
+              <div class="text-lg font-black text-amber-700 mt-0.5"><span data-harvest-role="kpi-amount">${this.fmtInt(totalAmount)}</span> <span class="text-xs font-semibold text-slate-500">Riel</span></div>
             </div>
             <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
               <div class="text-[11px] font-semibold text-slate-400 uppercase">Số Chuyến / Dòng</div>
-              <div class="text-lg font-black text-sky-700 mt-0.5">${visible.length} <span class="text-xs font-semibold text-slate-500">chuyến</span></div>
+              <div class="text-lg font-black text-sky-700 mt-0.5"><span data-harvest-role="kpi-trips">${visible.length}</span> <span class="text-xs font-semibold text-slate-500">chuyến</span></div>
             </div>
           </div>
 
@@ -2232,9 +2268,9 @@
                 <i class="fa-solid fa-layer-group text-emerald-300"></i>
                 <span>Tổng Sản Lượng Theo Lô + Thửa + Diện Tích</span>
               </div>
-              <span class="text-[11px] text-emerald-200">${lotGroups.length} lô/thửa</span>
+              <span data-harvest-role="lot-summary-count" class="text-[11px] text-emerald-200">${lotGroups.length} lô/thửa</span>
             </div>
-            <div class="sticky-table-wrap max-h-[45vh]">
+            <div class="sticky-table-wrap max-h-[45vh]" data-scroll-key="harvest-summary">
               <table class="w-full text-xs border-collapse">
                 <thead class="sticky top-0 z-20">
                   <tr class="bg-emerald-50 text-emerald-900 font-bold text-center border-b border-slate-200">
@@ -2248,11 +2284,12 @@
                     <th class="p-2 border-b border-slate-200 bg-emerald-50">Ghi chú</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody data-harvest-role="lot-summary-body">
                   ${lotGroups.length === 0 ? `
                     <tr><td colspan="8" class="p-4 text-center text-slate-400 italic">Chưa có dữ liệu chuyến xe.</td></tr>
                   ` : lotGroups.map(g => {
                     const yld = g.dienTich > 0 ? (g.sanLuong / g.dienTich) : 0;
+                    const noteRed = this.isUnfinishedNote(g.ghiChu);
                     return `
                       <tr class="border-b border-slate-100 hover:bg-slate-50 text-center">
                         <td class="p-2 border-r border-slate-200 font-semibold text-slate-700">${this.escapeHtml(g.team || '-')}</td>
@@ -2262,13 +2299,13 @@
                         <td class="p-2 border-r border-slate-200 text-slate-600">${g.trips}</td>
                         <td class="p-2 border-r border-slate-200 font-extrabold text-emerald-700">${this.fmtNum(g.sanLuong)}</td>
                         <td class="p-2 border-r border-slate-200 font-semibold text-sky-700">${this.fmtNum(yld)}</td>
-                        <td class="p-2 text-left text-slate-600">${this.escapeHtml(g.ghiChu || '')}</td>
+                        <td class="p-2 text-left ${noteRed ? 'text-red-600 font-semibold' : 'text-slate-900'}">${this.escapeHtml(g.ghiChu || '')}</td>
                       </tr>
                     `;
                   }).join('')}
                 </tbody>
-                ${lotGroups.length > 0 ? `
-                  <tfoot>
+                <tfoot data-harvest-role="lot-summary-foot">
+                  ${lotGroups.length > 0 ? `
                     <tr class="bg-amber-50 font-extrabold text-slate-900 border-t border-slate-300 text-center">
                       <td colspan="3" class="p-2 border-r border-slate-200">Tổng cộng</td>
                       <td class="p-2 border-r border-slate-200">${this.fmtNum(totalGroupArea)}</td>
@@ -2277,15 +2314,15 @@
                       <td class="p-2 border-r border-slate-200 text-sky-800">${this.fmtNum(totalGroupArea > 0 ? totalQty / totalGroupArea : 0)}</td>
                       <td class="p-2"></td>
                     </tr>
-                  </tfoot>
-                ` : ''}
+                  ` : ''}
+                </tfoot>
               </table>
             </div>
           </div>
 
           <!-- Bảng nhập liệu 12 cột -->
           <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-            <div class="sticky-table-wrap">
+            <div class="sticky-table-wrap" data-scroll-key="harvest-detail">
               <table class="w-full text-xs border-collapse">
                 <thead class="sticky top-0 z-20">
                   <tr style="background-color: #b8dce8;" class="text-slate-900 font-bold text-center border-b border-slate-400">
@@ -2331,9 +2368,9 @@
                         <td class="p-1 border-r border-slate-200"><input type="text" ${readOnly ? 'disabled' : ''} value="${this.escapeHtml(row.xeCho || '')}" placeholder="Xe" data-cassava-idx="${row._idx}" data-cassava-field="xeCho" class="w-full text-center px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500"></td>
                         <td class="p-1 border-r border-slate-200"><input type="number" step="0.01" min="0" ${readOnly ? 'disabled' : ''} value="${row.sanLuong ?? ''}" placeholder="0" data-cassava-idx="${row._idx}" data-cassava-field="sanLuong" class="w-full text-center px-1.5 py-1 border border-slate-200 rounded font-semibold bg-white outline-none focus:border-emerald-500"></td>
                         <td class="p-1 border-r border-slate-200"><input type="text" inputmode="numeric" ${readOnly ? 'disabled' : ''} value="${this.fmtInputInt(row.donGia)}" placeholder="0" data-cassava-idx="${row._idx}" data-cassava-field="donGia" class="w-full text-center px-1.5 py-1 border border-slate-200 rounded font-semibold bg-white outline-none focus:border-emerald-500"></td>
-                        <td class="p-1 border-r border-slate-200 font-bold text-slate-800 bg-sky-50/40">${this.fmtInt(amount)}</td>
+                        <td data-harvest-amount-idx="${row._idx}" class="p-1 border-r border-slate-200 font-bold text-slate-800 bg-sky-50/40">${this.fmtInt(amount)}</td>
                         <td class="p-1 border-r border-slate-200"><input type="text" ${readOnly ? 'disabled' : ''} value="${this.escapeHtml(row.nhomThuHoach || '')}" placeholder="Nhóm" data-cassava-idx="${row._idx}" data-cassava-field="nhomThuHoach" class="w-full text-center px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500"></td>
-                        <td class="p-1 border-r border-slate-200"><input type="text" ${readOnly ? 'disabled' : ''} value="${this.escapeHtml(row.ghiChu || '')}" placeholder="Ghi chú" data-cassava-idx="${row._idx}" data-cassava-field="ghiChu" class="w-full text-left px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500"></td>
+                        <td class="p-1 border-r border-slate-200"><input type="text" ${readOnly ? 'disabled' : ''} value="${this.escapeHtml(row.ghiChu || '')}" placeholder="Ghi chú" data-cassava-idx="${row._idx}" data-cassava-field="ghiChu" class="w-full text-left px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500 ${this.isUnfinishedNote(row.ghiChu) ? 'text-red-600 font-semibold' : 'text-slate-900'}"></td>
                         <td class="p-1">
                           ${!readOnly ? `<button type="button" data-cassava-del="${row._idx}" class="text-rose-500 hover:text-rose-700 p-1" title="Xóa dòng"><i class="fa-solid fa-trash-can"></i></button>` : ''}
                         </td>
@@ -2345,9 +2382,9 @@
                   <tfoot>
                     <tr style="background-color: #ffff00;" class="font-extrabold text-red-600 border-t-2 border-slate-600 text-center">
                       <td colspan="7" class="p-2 border-r border-slate-400">Tổng cộng</td>
-                      <td class="p-2 border-r border-slate-400">${this.fmtNum(totalQty)}</td>
+                      <td data-harvest-role="detail-total-qty" class="p-2 border-r border-slate-400">${this.fmtNum(totalQty)}</td>
                       <td class="p-2 border-r border-slate-400"></td>
-                      <td class="p-2 border-r border-slate-400">${this.fmtInt(totalAmount)}</td>
+                      <td data-harvest-role="detail-total-amount" class="p-2 border-r border-slate-400">${this.fmtInt(totalAmount)}</td>
                       <td class="p-2 border-r border-slate-400"></td>
                       <td class="p-2 border-r border-slate-400"></td>
                       <td class="p-2"></td>
@@ -4059,6 +4096,79 @@
       }
     }
 
+    updateHarvestTripSummaryDOM(container, changedIdx, isAdmin, userTeam) {
+      const visible = this.getVisibleRows(isAdmin, userTeam);
+      let totalQty = 0;
+      let totalAmount = 0;
+      visible.forEach(r => {
+        totalQty += parseFloat(r.sanLuong) || 0;
+        totalAmount += this.calcAmount(r.sanLuong, r.donGia);
+      });
+
+      // Cập nhật Thành tiền của riêng dòng đang sửa
+      if (changedIdx !== null && changedIdx !== undefined && this.rows[changedIdx]) {
+        const amtCell = container.querySelector(`[data-harvest-amount-idx="${changedIdx}"]`);
+        if (amtCell) {
+          const r = this.rows[changedIdx];
+          amtCell.textContent = this.fmtInt(this.calcAmount(r.sanLuong, r.donGia));
+        }
+      }
+
+      // Cập nhật 3 thẻ KPI & dòng Tổng cộng bảng chi tiết
+      const kpiQty = container.querySelector('[data-harvest-role="kpi-qty"]');
+      if (kpiQty) kpiQty.textContent = this.fmtNum(totalQty);
+      const kpiAmt = container.querySelector('[data-harvest-role="kpi-amount"]');
+      if (kpiAmt) kpiAmt.textContent = this.fmtInt(totalAmount);
+      const kpiTrips = container.querySelector('[data-harvest-role="kpi-trips"]');
+      if (kpiTrips) kpiTrips.textContent = String(visible.length);
+      const detailQty = container.querySelector('[data-harvest-role="detail-total-qty"]');
+      if (detailQty) detailQty.textContent = this.fmtNum(totalQty);
+      const detailAmt = container.querySelector('[data-harvest-role="detail-total-amount"]');
+      if (detailAmt) detailAmt.textContent = this.fmtInt(totalAmount);
+
+      // Cập nhật bảng Tổng Sản Lượng Theo Lô + Thửa mà không chạm vào bảng nhập liệu
+      const lotGroups = this.buildLotGroups(visible);
+      const totalGroupArea = lotGroups.reduce((s, g) => s + (g.dienTich || 0), 0);
+      const countEl = container.querySelector('[data-harvest-role="lot-summary-count"]');
+      if (countEl) countEl.textContent = `${lotGroups.length} lô/thửa`;
+
+      const sumBody = container.querySelector('[data-harvest-role="lot-summary-body"]');
+      if (sumBody) {
+        sumBody.innerHTML = lotGroups.length === 0
+          ? `<tr><td colspan="8" class="p-4 text-center text-slate-400 italic">Chưa có dữ liệu chuyến xe.</td></tr>`
+          : lotGroups.map(g => {
+              const yld = g.dienTich > 0 ? (g.sanLuong / g.dienTich) : 0;
+              const noteRed = this.isUnfinishedNote(g.ghiChu);
+              return `
+                <tr class="border-b border-slate-100 hover:bg-slate-50 text-center">
+                  <td class="p-2 border-r border-slate-200 font-semibold text-slate-700">${this.escapeHtml(g.team || '-')}</td>
+                  <td class="p-2 border-r border-slate-200 font-bold text-slate-800">${this.escapeHtml(g.lo || '-')}</td>
+                  <td class="p-2 border-r border-slate-200 font-bold text-slate-800">${this.escapeHtml(g.thua || '-')}</td>
+                  <td class="p-2 border-r border-slate-200">${this.fmtNum(g.dienTich)}</td>
+                  <td class="p-2 border-r border-slate-200 text-slate-600">${g.trips}</td>
+                  <td class="p-2 border-r border-slate-200 font-extrabold text-emerald-700">${this.fmtNum(g.sanLuong)}</td>
+                  <td class="p-2 border-r border-slate-200 font-semibold text-sky-700">${this.fmtNum(yld)}</td>
+                  <td class="p-2 text-left ${noteRed ? 'text-red-600 font-semibold' : 'text-slate-900'}">${this.escapeHtml(g.ghiChu || '')}</td>
+                </tr>
+              `;
+            }).join('');
+      }
+
+      const sumFoot = container.querySelector('[data-harvest-role="lot-summary-foot"]');
+      if (sumFoot) {
+        sumFoot.innerHTML = lotGroups.length > 0 ? `
+          <tr class="bg-amber-50 font-extrabold text-slate-900 border-t border-slate-300 text-center">
+            <td colspan="3" class="p-2 border-r border-slate-200">Tổng cộng</td>
+            <td class="p-2 border-r border-slate-200">${this.fmtNum(totalGroupArea)}</td>
+            <td class="p-2 border-r border-slate-200">${visible.length}</td>
+            <td class="p-2 border-r border-slate-200 text-emerald-800">${this.fmtNum(totalQty)}</td>
+            <td class="p-2 border-r border-slate-200 text-sky-800">${this.fmtNum(totalGroupArea > 0 ? totalQty / totalGroupArea : 0)}</td>
+            <td class="p-2"></td>
+          </tr>
+        ` : '';
+      }
+    }
+
     bindHarvestTripEvents(container, defaultTeamForNew, isAdmin, userTeam) {
       const btnAdd = container.querySelector('[data-cassava-action="add-row"]');
       if (btnAdd) {
@@ -4067,6 +4177,7 @@
           const yyyy = today.getFullYear();
           const mm = String(today.getMonth() + 1).padStart(2, '0');
           const dd = String(today.getDate()).padStart(2, '0');
+          const newIdx = this.rows.length;
           this.rows.push({
             team: defaultTeamForNew,
             lo: '',
@@ -4082,6 +4193,15 @@
           });
           this.syncToCloud();
           this.refreshAllMounted();
+          // Tự động cuộn xuống đúng dòng mới thêm và đặt con trỏ vào ô Lô
+          const cid = container.id;
+          const freshContainer = cid ? document.getElementById(cid) : container;
+          if (freshContainer) {
+            const detailWrap = freshContainer.querySelector('[data-scroll-key="harvest-detail"]');
+            if (detailWrap) detailWrap.scrollTop = detailWrap.scrollHeight;
+            const loInput = freshContainer.querySelector(`[data-cassava-idx="${newIdx}"][data-cassava-field="lo"]`);
+            if (loInput) loInput.focus();
+          }
         });
       }
 
@@ -4098,12 +4218,32 @@
             el.value = this.fmtInputInt(val);
           });
         }
+        if (field === 'ghiChu') {
+          el.addEventListener('input', () => {
+            const isRed = this.isUnfinishedNote(el.value);
+            el.classList.toggle('text-red-600', isRed);
+            el.classList.toggle('font-semibold', isRed);
+            el.classList.toggle('text-slate-900', !isRed);
+          });
+        }
         el.addEventListener('change', () => {
           const idx = parseInt(el.getAttribute('data-cassava-idx'), 10);
           if (!this.rows[idx]) return;
           this.rows[idx][field] = field === 'donGia' ? this.parseNumberInput(el.value) : el.value;
+          if (field === 'ghiChu') {
+            const isRed = this.isUnfinishedNote(el.value);
+            el.classList.toggle('text-red-600', isRed);
+            el.classList.toggle('font-semibold', isRed);
+            el.classList.toggle('text-slate-900', !isRed);
+          }
           this.syncToCloud();
-          this.refreshAllMounted();
+          // Chỉ render lại toàn bộ khi đổi Tên Đội làm dòng bị lọc khỏi đội hiện tại;
+          // mọi thao tác nhập liệu khác cập nhật tại chỗ để không nhảy cuộn và không mất con trỏ!
+          if (field === 'team' && isAdmin && this.filterTeam !== 'ALL' && this.rows[idx].team !== this.filterTeam) {
+            this.refreshAllMounted();
+          } else {
+            this.updateHarvestTripSummaryDOM(container, idx, isAdmin, userTeam);
+          }
         });
       });
 
@@ -4943,7 +5083,11 @@
                 align: 'right', numFmt: '#,##0', bold: true, fill: 'FFF0F9FF'
               });
               setCell(ws, curRow, 11, r.nhomThuHoach || '');
-              setCell(ws, curRow, 12, r.ghiChu || '', { align: 'left', wrap: true });
+              setCell(ws, curRow, 12, r.ghiChu || '', {
+                align: 'left',
+                wrap: true,
+                ...(this.isUnfinishedNote(r.ghiChu) ? { color: 'FFDC2626', bold: true } : {})
+              });
               ws.getRow(curRow).height = 20;
               curRow++;
             });
@@ -5010,7 +5154,11 @@
               setCell(wsGroup, gRow, 7, { formula: `IFERROR(F${gRow}/D${gRow},0)`, result: yieldVal }, {
                 align: 'right', bold: true, fill: 'FFF0F9FF', numFmt: '0.##'
               });
-              setCell(wsGroup, gRow, 8, g.ghiChu || '', { align: 'left', wrap: true });
+              setCell(wsGroup, gRow, 8, g.ghiChu || '', {
+                align: 'left',
+                wrap: true,
+                ...(this.isUnfinishedNote(g.ghiChu) ? { color: 'FFDC2626', bold: true } : {})
+              });
               wsGroup.getRow(gRow).height = 20;
               gRow++;
             });
@@ -5080,7 +5228,7 @@
                   <td style="border:1px solid #000; padding:4px;">${g.trips}</td>
                   <td style="border:1px solid #000; padding:4px; font-weight:bold;">${this.fmtNum(g.sanLuong)}</td>
                   <td style="border:1px solid #000; padding:4px;">${this.fmtNum(yld)}</td>
-                  <td style="border:1px solid #000; padding:4px; text-align:left;">${this.escapeHtml(g.ghiChu || '')}</td>
+                  <td style="border:1px solid #000; padding:4px; text-align:left;${this.isUnfinishedNote(g.ghiChu) ? ' color:#dc2626; font-weight:bold;' : ''}">${this.escapeHtml(g.ghiChu || '')}</td>
                 </tr>
               `;
             }).join('')}
@@ -5133,7 +5281,7 @@
                   <td style="border:1px solid #000; padding:4px;">${this.fmtInt(r.donGia)}</td>
                   <td style="border:1px solid #000; padding:4px;">${this.fmtInt(amount)}</td>
                   <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(r.nhomThuHoach || '')}</td>
-                  <td style="border:1px solid #000; padding:4px; text-align:left;">${this.escapeHtml(r.ghiChu || '')}</td>
+                  <td style="border:1px solid #000; padding:4px; text-align:left;${this.isUnfinishedNote(r.ghiChu) ? ' color:#dc2626; font-weight:bold;' : ''}">${this.escapeHtml(r.ghiChu || '')}</td>
                 </tr>
               `;
             }).join('')}
