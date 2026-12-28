@@ -1129,16 +1129,30 @@
       });
     }
 
+    getTeamRank(team) {
+      const s = String(team || '').trim();
+      const m = s.match(/(\d+)/);
+      if (m) return parseInt(m[1], 10);
+      const idx = TEAMS.indexOf(s);
+      return idx !== -1 ? idx + 1 : 999;
+    }
+
     getVisibleRows(isAdmin, userTeam) {
+      let list;
       if (isAdmin) {
-        if (this.filterTeam === 'ALL') return this.rows.map((r, i) => ({ ...r, _idx: i }));
-        return this.rows
-          .map((r, i) => ({ ...r, _idx: i }))
-          .filter(r => r.team === this.filterTeam);
+        list = this.filterTeam === 'ALL'
+          ? this.rows.map((r, i) => ({ ...r, _idx: i }))
+          : this.rows.map((r, i) => ({ ...r, _idx: i })).filter(r => r.team === this.filterTeam);
+      } else {
+        list = this.rows.map((r, i) => ({ ...r, _idx: i })).filter(r => r.team === userTeam);
       }
-      return this.rows
-        .map((r, i) => ({ ...r, _idx: i }))
-        .filter(r => r.team === userTeam);
+      // Sắp xếp cố định theo thứ tự Đội 01 -> Đội 02 -> Đội 03 từ trên xuống (giữ nguyên thứ tự nhập trong cùng Đội)
+      return list.sort((a, b) => {
+        const ra = this.getTeamRank(a.team);
+        const rb = this.getTeamRank(b.team);
+        if (ra !== rb) return ra - rb;
+        return a._idx - b._idx;
+      });
     }
 
     isUnfinishedNote(text) {
@@ -1185,16 +1199,108 @@
         const note = String(r.ghiChu || '').trim();
         if (note) g.notesSet.add(note);
       });
-      return Array.from(groupMap.values()).map(g => ({
-        team: g.team,
-        lo: g.lo,
-        thua: g.thua,
-        dienTich: g.dienTich,
-        trips: g.trips,
-        sanLuong: g.sanLuong,
-        thanhTien: g.thanhTien,
-        ghiChu: Array.from(g.notesSet).join('; ')
-      }));
+      return Array.from(groupMap.values())
+        .map(g => ({
+          team: g.team,
+          lo: g.lo,
+          thua: g.thua,
+          dienTich: g.dienTich,
+          trips: g.trips,
+          sanLuong: g.sanLuong,
+          thanhTien: g.thanhTien,
+          ghiChu: Array.from(g.notesSet).join('; ')
+        }))
+        .sort((a, b) => {
+          const ra = this.getTeamRank(a.team);
+          const rb = this.getTeamRank(b.team);
+          if (ra !== rb) return ra - rb;
+          const loCmp = String(a.lo || '').localeCompare(String(b.lo || ''), 'vi', { numeric: true });
+          if (loCmp !== 0) return loCmp;
+          return String(a.thua || '').localeCompare(String(b.thua || ''), 'vi', { numeric: true });
+        });
+    }
+
+    buildTeamTripTotals(visible, lotGroups) {
+      const map = new Map();
+      const ensure = (team) => {
+        const key = String(team || '').trim() || 'Khác';
+        if (!map.has(key)) {
+          map.set(key, { team: key, trips: 0, sanLuong: 0, thanhTien: 0, dienTich: 0, lotCount: 0 });
+        }
+        return map.get(key);
+      };
+      visible.forEach(r => {
+        const t = ensure(r.team);
+        t.trips += 1;
+        t.sanLuong += parseFloat(r.sanLuong) || 0;
+        t.thanhTien += this.calcAmount(r.sanLuong, r.donGia);
+      });
+      (lotGroups || []).forEach(g => {
+        const t = ensure(g.team);
+        t.dienTich += parseFloat(g.dienTich) || 0;
+        t.lotCount += 1;
+      });
+      return Array.from(map.values()).sort((a, b) => this.getTeamRank(a.team) - this.getTeamRank(b.team));
+    }
+
+    renderTeamKpiBreakdownHtml(teamTotals, mode) {
+      if (!teamTotals || teamTotals.length === 0) return '';
+      return teamTotals.map(t => {
+        let valText = '';
+        if (mode === 'qty') valText = `${this.fmtNum(t.sanLuong)} Tấn`;
+        else if (mode === 'amount') valText = `${this.fmtInt(t.thanhTien)} Riel`;
+        else valText = `${t.trips} chuyến`;
+        return `<span class="inline-flex items-center gap-1 text-[11px] font-bold text-red-600 whitespace-nowrap">${this.escapeHtml(t.team)}: <span>${valText}</span></span>`;
+      }).join('<span class="text-red-300 select-none">•</span>');
+    }
+
+    renderLotSummaryRowsHtml(lotGroups) {
+      if (!lotGroups || lotGroups.length === 0) {
+        return `<tr><td colspan="8" class="p-4 text-center text-slate-400 italic">Chưa có dữ liệu chuyến xe.</td></tr>`;
+      }
+      const byTeam = new Map();
+      lotGroups.forEach(g => {
+        const key = String(g.team || '').trim() || 'Khác';
+        if (!byTeam.has(key)) byTeam.set(key, []);
+        byTeam.get(key).push(g);
+      });
+      const orderedTeams = Array.from(byTeam.keys()).sort((a, b) => this.getTeamRank(a) - this.getTeamRank(b));
+      let html = '';
+      orderedTeams.forEach(team => {
+        const items = byTeam.get(team);
+        let tArea = 0, tTrips = 0, tQty = 0;
+        items.forEach(g => {
+          const yld = g.dienTich > 0 ? (g.sanLuong / g.dienTich) : 0;
+          const noteRed = this.isUnfinishedNote(g.ghiChu);
+          tArea += g.dienTich || 0;
+          tTrips += g.trips || 0;
+          tQty += g.sanLuong || 0;
+          html += `
+            <tr class="border-b border-slate-100 hover:bg-slate-50 text-center">
+              <td class="p-2 border-r border-slate-200 font-semibold text-slate-700">${this.escapeHtml(g.team || '-')}</td>
+              <td class="p-2 border-r border-slate-200 font-bold text-slate-800">${this.escapeHtml(g.lo || '-')}</td>
+              <td class="p-2 border-r border-slate-200 font-bold text-slate-800">${this.escapeHtml(g.thua || '-')}</td>
+              <td class="p-2 border-r border-slate-200">${this.fmtNum(g.dienTich)}</td>
+              <td class="p-2 border-r border-slate-200 text-slate-600">${g.trips}</td>
+              <td class="p-2 border-r border-slate-200 font-extrabold text-emerald-700">${this.fmtNum(g.sanLuong)}</td>
+              <td class="p-2 border-r border-slate-200 font-semibold text-sky-700">${this.fmtNum(yld)}</td>
+              <td class="p-2 text-left ${noteRed ? 'text-red-600 font-semibold' : 'text-slate-900'}">${this.escapeHtml(g.ghiChu || '')}</td>
+            </tr>
+          `;
+        });
+        const tYld = tArea > 0 ? (tQty / tArea) : 0;
+        html += `
+          <tr class="bg-rose-50/70 font-extrabold text-red-600 border-b border-rose-200 text-center">
+            <td colspan="3" class="p-2 border-r border-rose-200">Tổng ${this.escapeHtml(team)} (${items.length} lô/thửa)</td>
+            <td class="p-2 border-r border-rose-200">${this.fmtNum(tArea)}</td>
+            <td class="p-2 border-r border-rose-200">${tTrips}</td>
+            <td class="p-2 border-r border-rose-200">${this.fmtNum(tQty)}</td>
+            <td class="p-2 border-r border-rose-200">${this.fmtNum(tYld)}</td>
+            <td class="p-2"></td>
+          </tr>
+        `;
+      });
+      return html;
     }
 
     render(containerId) {
@@ -2209,6 +2315,16 @@
       });
       const lotGroups = this.buildLotGroups(visible);
       const totalGroupArea = lotGroups.reduce((s, g) => s + (g.dienTich || 0), 0);
+      const teamTotals = this.buildTeamTripTotals(visible, lotGroups);
+
+      // Nhóm các dòng chi tiết theo Đội (đã sắp xếp Đội 01 -> Đội 02 -> Đội 03) để chèn dòng Tổng Đội chữ đỏ
+      const detailByTeam = new Map();
+      visible.forEach(row => {
+        const key = String(row.team || '').trim() || 'Khác';
+        if (!detailByTeam.has(key)) detailByTeam.set(key, []);
+        detailByTeam.get(key).push(row);
+      });
+      const detailTeamsOrder = Array.from(detailByTeam.keys()).sort((a, b) => this.getTeamRank(a) - this.getTeamRank(b));
 
       return `
         <div class="space-y-4">
@@ -2250,14 +2366,17 @@
             <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
               <div class="text-[11px] font-semibold text-slate-400 uppercase">Tổng Sản Lượng Chuyến Xe</div>
               <div class="text-lg font-black text-emerald-700 mt-0.5"><span data-harvest-role="kpi-qty">${this.fmtNum(totalQty)}</span> <span class="text-xs font-semibold text-slate-500">Tấn</span></div>
+              <div data-harvest-role="kpi-qty-teams" class="mt-2 pt-1.5 border-t border-slate-100 flex flex-wrap items-center gap-x-2 gap-y-0.5">${this.renderTeamKpiBreakdownHtml(teamTotals, 'qty')}</div>
             </div>
             <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
               <div class="text-[11px] font-semibold text-slate-400 uppercase">Tổng Thành Tiền</div>
               <div class="text-lg font-black text-amber-700 mt-0.5"><span data-harvest-role="kpi-amount">${this.fmtInt(totalAmount)}</span> <span class="text-xs font-semibold text-slate-500">Riel</span></div>
+              <div data-harvest-role="kpi-amount-teams" class="mt-2 pt-1.5 border-t border-slate-100 flex flex-wrap items-center gap-x-2 gap-y-0.5">${this.renderTeamKpiBreakdownHtml(teamTotals, 'amount')}</div>
             </div>
             <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
               <div class="text-[11px] font-semibold text-slate-400 uppercase">Số Chuyến / Dòng</div>
               <div class="text-lg font-black text-sky-700 mt-0.5"><span data-harvest-role="kpi-trips">${visible.length}</span> <span class="text-xs font-semibold text-slate-500">chuyến</span></div>
+              <div data-harvest-role="kpi-trips-teams" class="mt-2 pt-1.5 border-t border-slate-100 flex flex-wrap items-center gap-x-2 gap-y-0.5">${this.renderTeamKpiBreakdownHtml(teamTotals, 'trips')}</div>
             </div>
           </div>
 
@@ -2285,24 +2404,7 @@
                   </tr>
                 </thead>
                 <tbody data-harvest-role="lot-summary-body">
-                  ${lotGroups.length === 0 ? `
-                    <tr><td colspan="8" class="p-4 text-center text-slate-400 italic">Chưa có dữ liệu chuyến xe.</td></tr>
-                  ` : lotGroups.map(g => {
-                    const yld = g.dienTich > 0 ? (g.sanLuong / g.dienTich) : 0;
-                    const noteRed = this.isUnfinishedNote(g.ghiChu);
-                    return `
-                      <tr class="border-b border-slate-100 hover:bg-slate-50 text-center">
-                        <td class="p-2 border-r border-slate-200 font-semibold text-slate-700">${this.escapeHtml(g.team || '-')}</td>
-                        <td class="p-2 border-r border-slate-200 font-bold text-slate-800">${this.escapeHtml(g.lo || '-')}</td>
-                        <td class="p-2 border-r border-slate-200 font-bold text-slate-800">${this.escapeHtml(g.thua || '-')}</td>
-                        <td class="p-2 border-r border-slate-200">${this.fmtNum(g.dienTich)}</td>
-                        <td class="p-2 border-r border-slate-200 text-slate-600">${g.trips}</td>
-                        <td class="p-2 border-r border-slate-200 font-extrabold text-emerald-700">${this.fmtNum(g.sanLuong)}</td>
-                        <td class="p-2 border-r border-slate-200 font-semibold text-sky-700">${this.fmtNum(yld)}</td>
-                        <td class="p-2 text-left ${noteRed ? 'text-red-600 font-semibold' : 'text-slate-900'}">${this.escapeHtml(g.ghiChu || '')}</td>
-                      </tr>
-                    `;
-                  }).join('')}
+                  ${this.renderLotSummaryRowsHtml(lotGroups)}
                 </tbody>
                 <tfoot data-harvest-role="lot-summary-foot">
                   ${lotGroups.length > 0 ? `
@@ -2348,34 +2450,52 @@
                         Chưa có chuyến xe nào. Bấm <b>"+ Thêm chuyến xe"</b> hoặc <b>"Import Chuyến Xe"</b> để nhập dữ liệu.
                       </td>
                     </tr>
-                  ` : visible.map(row => {
-                    const amount = this.calcAmount(row.sanLuong, row.donGia);
-                    return `
-                      <tr class="border-b border-slate-200 hover:bg-slate-50 text-center">
-                        <td class="p-1 border-r border-slate-200">
-                          ${canViewAll && !readOnly ? `
-                            <select data-cassava-idx="${row._idx}" data-cassava-field="team"
-                              class="w-full px-1.5 py-1 bg-slate-50 border border-slate-200 rounded font-semibold text-slate-800 outline-none focus:border-emerald-500">
-                              ${TEAMS.map(t => `<option value="${t}" ${row.team === t ? 'selected' : ''}>${t}</option>`).join('')}
-                            </select>
-                          ` : `<span class="font-bold text-slate-700">${this.escapeHtml(row.team)}</span>`}
-                        </td>
-                        <td class="p-1 border-r border-slate-200"><input type="text" ${readOnly ? 'disabled' : ''} value="${this.escapeHtml(row.lo || '')}" placeholder="Lô" data-cassava-idx="${row._idx}" data-cassava-field="lo" class="w-full text-center px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500"></td>
-                        <td class="p-1 border-r border-slate-200"><input type="text" ${readOnly ? 'disabled' : ''} value="${this.escapeHtml(row.thua || '')}" placeholder="Thửa" data-cassava-idx="${row._idx}" data-cassava-field="thua" class="w-full text-center px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500"></td>
-                        <td class="p-1 border-r border-slate-200"><input type="number" step="0.01" min="0" ${readOnly ? 'disabled' : ''} value="${row.dienTich ?? ''}" data-cassava-idx="${row._idx}" data-cassava-field="dienTich" class="w-full text-center px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500"></td>
-                        <td class="p-1 border-r border-slate-200"><input type="text" ${readOnly ? 'disabled' : ''} value="${this.escapeHtml(row.giong || '')}" placeholder="Giống" data-cassava-idx="${row._idx}" data-cassava-field="giong" class="w-full text-center px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500"></td>
-                        <td class="p-1 border-r border-slate-200"><input type="date" ${readOnly ? 'disabled' : ''} value="${this.escapeHtml(row.ngayThuHoach || '')}" data-cassava-idx="${row._idx}" data-cassava-field="ngayThuHoach" class="w-full text-center px-1 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500"></td>
-                        <td class="p-1 border-r border-slate-200"><input type="text" ${readOnly ? 'disabled' : ''} value="${this.escapeHtml(row.xeCho || '')}" placeholder="Xe" data-cassava-idx="${row._idx}" data-cassava-field="xeCho" class="w-full text-center px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500"></td>
-                        <td class="p-1 border-r border-slate-200"><input type="number" step="0.01" min="0" ${readOnly ? 'disabled' : ''} value="${row.sanLuong ?? ''}" placeholder="0" data-cassava-idx="${row._idx}" data-cassava-field="sanLuong" class="w-full text-center px-1.5 py-1 border border-slate-200 rounded font-semibold bg-white outline-none focus:border-emerald-500"></td>
-                        <td class="p-1 border-r border-slate-200"><input type="text" inputmode="numeric" ${readOnly ? 'disabled' : ''} value="${this.fmtInputInt(row.donGia)}" placeholder="0" data-cassava-idx="${row._idx}" data-cassava-field="donGia" class="w-full text-center px-1.5 py-1 border border-slate-200 rounded font-semibold bg-white outline-none focus:border-emerald-500"></td>
-                        <td data-harvest-amount-idx="${row._idx}" class="p-1 border-r border-slate-200 font-bold text-slate-800 bg-sky-50/40">${this.fmtInt(amount)}</td>
-                        <td class="p-1 border-r border-slate-200"><input type="text" ${readOnly ? 'disabled' : ''} value="${this.escapeHtml(row.nhomThuHoach || '')}" placeholder="Nhóm" data-cassava-idx="${row._idx}" data-cassava-field="nhomThuHoach" class="w-full text-center px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500"></td>
-                        <td class="p-1 border-r border-slate-200"><input type="text" ${readOnly ? 'disabled' : ''} value="${this.escapeHtml(row.ghiChu || '')}" placeholder="Ghi chú" data-cassava-idx="${row._idx}" data-cassava-field="ghiChu" class="w-full text-left px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500 ${this.isUnfinishedNote(row.ghiChu) ? 'text-red-600 font-semibold' : 'text-slate-900'}"></td>
-                        <td class="p-1">
-                          ${!readOnly ? `<button type="button" data-cassava-del="${row._idx}" class="text-rose-500 hover:text-rose-700 p-1" title="Xóa dòng"><i class="fa-solid fa-trash-can"></i></button>` : ''}
-                        </td>
+                  ` : detailTeamsOrder.map(team => {
+                    const teamRows = detailByTeam.get(team) || [];
+                    let tQty = 0, tAmt = 0;
+                    const rowsHtml = teamRows.map(row => {
+                      const amount = this.calcAmount(row.sanLuong, row.donGia);
+                      tQty += parseFloat(row.sanLuong) || 0;
+                      tAmt += amount;
+                      return `
+                        <tr class="border-b border-slate-200 hover:bg-slate-50 text-center">
+                          <td class="p-1 border-r border-slate-200">
+                            ${canViewAll && !readOnly ? `
+                              <select data-cassava-idx="${row._idx}" data-cassava-field="team"
+                                class="w-full px-1.5 py-1 bg-slate-50 border border-slate-200 rounded font-semibold text-slate-800 outline-none focus:border-emerald-500">
+                                ${TEAMS.map(t => `<option value="${t}" ${row.team === t ? 'selected' : ''}>${t}</option>`).join('')}
+                              </select>
+                            ` : `<span class="font-bold text-slate-700">${this.escapeHtml(row.team)}</span>`}
+                          </td>
+                          <td class="p-1 border-r border-slate-200"><input type="text" ${readOnly ? 'disabled' : ''} value="${this.escapeHtml(row.lo || '')}" placeholder="Lô" data-cassava-idx="${row._idx}" data-cassava-field="lo" class="w-full text-center px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500"></td>
+                          <td class="p-1 border-r border-slate-200"><input type="text" ${readOnly ? 'disabled' : ''} value="${this.escapeHtml(row.thua || '')}" placeholder="Thửa" data-cassava-idx="${row._idx}" data-cassava-field="thua" class="w-full text-center px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500"></td>
+                          <td class="p-1 border-r border-slate-200"><input type="number" step="0.01" min="0" ${readOnly ? 'disabled' : ''} value="${row.dienTich ?? ''}" data-cassava-idx="${row._idx}" data-cassava-field="dienTich" class="w-full text-center px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500"></td>
+                          <td class="p-1 border-r border-slate-200"><input type="text" ${readOnly ? 'disabled' : ''} value="${this.escapeHtml(row.giong || '')}" placeholder="Giống" data-cassava-idx="${row._idx}" data-cassava-field="giong" class="w-full text-center px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500"></td>
+                          <td class="p-1 border-r border-slate-200"><input type="date" ${readOnly ? 'disabled' : ''} value="${this.escapeHtml(row.ngayThuHoach || '')}" data-cassava-idx="${row._idx}" data-cassava-field="ngayThuHoach" class="w-full text-center px-1 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500"></td>
+                          <td class="p-1 border-r border-slate-200"><input type="text" ${readOnly ? 'disabled' : ''} value="${this.escapeHtml(row.xeCho || '')}" placeholder="Xe" data-cassava-idx="${row._idx}" data-cassava-field="xeCho" class="w-full text-center px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500"></td>
+                          <td class="p-1 border-r border-slate-200"><input type="number" step="0.01" min="0" ${readOnly ? 'disabled' : ''} value="${row.sanLuong ?? ''}" placeholder="0" data-cassava-idx="${row._idx}" data-cassava-field="sanLuong" class="w-full text-center px-1.5 py-1 border border-slate-200 rounded font-semibold bg-white outline-none focus:border-emerald-500"></td>
+                          <td class="p-1 border-r border-slate-200"><input type="text" inputmode="numeric" ${readOnly ? 'disabled' : ''} value="${this.fmtInputInt(row.donGia)}" placeholder="0" data-cassava-idx="${row._idx}" data-cassava-field="donGia" class="w-full text-center px-1.5 py-1 border border-slate-200 rounded font-semibold bg-white outline-none focus:border-emerald-500"></td>
+                          <td data-harvest-amount-idx="${row._idx}" class="p-1 border-r border-slate-200 font-bold text-slate-800 bg-sky-50/40">${this.fmtInt(amount)}</td>
+                          <td class="p-1 border-r border-slate-200"><input type="text" ${readOnly ? 'disabled' : ''} value="${this.escapeHtml(row.nhomThuHoach || '')}" placeholder="Nhóm" data-cassava-idx="${row._idx}" data-cassava-field="nhomThuHoach" class="w-full text-center px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500"></td>
+                          <td class="p-1 border-r border-slate-200"><input type="text" ${readOnly ? 'disabled' : ''} value="${this.escapeHtml(row.ghiChu || '')}" placeholder="Ghi chú" data-cassava-idx="${row._idx}" data-cassava-field="ghiChu" class="w-full text-left px-1.5 py-1 border border-slate-200 rounded bg-white outline-none focus:border-emerald-500 ${this.isUnfinishedNote(row.ghiChu) ? 'text-red-600 font-semibold' : 'text-slate-900'}"></td>
+                          <td class="p-1">
+                            ${!readOnly ? `<button type="button" data-cassava-del="${row._idx}" class="text-rose-500 hover:text-rose-700 p-1" title="Xóa dòng"><i class="fa-solid fa-trash-can"></i></button>` : ''}
+                          </td>
+                        </tr>
+                      `;
+                    }).join('');
+                    const subtotalRow = `
+                      <tr class="bg-rose-50/70 font-extrabold text-red-600 border-b-2 border-rose-200 text-center">
+                        <td colspan="7" class="p-2 border-r border-rose-200">Tổng ${this.escapeHtml(team)} (${teamRows.length} chuyến)</td>
+                        <td data-harvest-team-qty="${this.escapeHtml(team)}" class="p-2 border-r border-rose-200">${this.fmtNum(tQty)}</td>
+                        <td class="p-2 border-r border-rose-200"></td>
+                        <td data-harvest-team-amount="${this.escapeHtml(team)}" class="p-2 border-r border-rose-200">${this.fmtInt(tAmt)}</td>
+                        <td class="p-2 border-r border-rose-200"></td>
+                        <td class="p-2 border-r border-rose-200"></td>
+                        <td class="p-2"></td>
                       </tr>
                     `;
+                    return rowsHtml + subtotalRow;
                   }).join('')}
                 </tbody>
                 ${visible.length > 0 ? `
@@ -4126,32 +4246,32 @@
       const detailAmt = container.querySelector('[data-harvest-role="detail-total-amount"]');
       if (detailAmt) detailAmt.textContent = this.fmtInt(totalAmount);
 
-      // Cập nhật bảng Tổng Sản Lượng Theo Lô + Thửa mà không chạm vào bảng nhập liệu
+      // Cập nhật bảng Tổng Sản Lượng Theo Lô + Thửa & Tổng từng Đội (chữ đỏ) mà không chạm vào bảng nhập liệu
       const lotGroups = this.buildLotGroups(visible);
       const totalGroupArea = lotGroups.reduce((s, g) => s + (g.dienTich || 0), 0);
+      const teamTotals = this.buildTeamTripTotals(visible, lotGroups);
+
+      const kpiQtyTeams = container.querySelector('[data-harvest-role="kpi-qty-teams"]');
+      if (kpiQtyTeams) kpiQtyTeams.innerHTML = this.renderTeamKpiBreakdownHtml(teamTotals, 'qty');
+      const kpiAmtTeams = container.querySelector('[data-harvest-role="kpi-amount-teams"]');
+      if (kpiAmtTeams) kpiAmtTeams.innerHTML = this.renderTeamKpiBreakdownHtml(teamTotals, 'amount');
+      const kpiTripsTeams = container.querySelector('[data-harvest-role="kpi-trips-teams"]');
+      if (kpiTripsTeams) kpiTripsTeams.innerHTML = this.renderTeamKpiBreakdownHtml(teamTotals, 'trips');
+
+      // Cập nhật dòng Tổng Đội trong bảng chi tiết chuyến xe
+      teamTotals.forEach(t => {
+        const tQtyEl = container.querySelector(`[data-harvest-team-qty="${t.team}"]`);
+        if (tQtyEl) tQtyEl.textContent = this.fmtNum(t.sanLuong);
+        const tAmtEl = container.querySelector(`[data-harvest-team-amount="${t.team}"]`);
+        if (tAmtEl) tAmtEl.textContent = this.fmtInt(t.thanhTien);
+      });
+
       const countEl = container.querySelector('[data-harvest-role="lot-summary-count"]');
       if (countEl) countEl.textContent = `${lotGroups.length} lô/thửa`;
 
       const sumBody = container.querySelector('[data-harvest-role="lot-summary-body"]');
       if (sumBody) {
-        sumBody.innerHTML = lotGroups.length === 0
-          ? `<tr><td colspan="8" class="p-4 text-center text-slate-400 italic">Chưa có dữ liệu chuyến xe.</td></tr>`
-          : lotGroups.map(g => {
-              const yld = g.dienTich > 0 ? (g.sanLuong / g.dienTich) : 0;
-              const noteRed = this.isUnfinishedNote(g.ghiChu);
-              return `
-                <tr class="border-b border-slate-100 hover:bg-slate-50 text-center">
-                  <td class="p-2 border-r border-slate-200 font-semibold text-slate-700">${this.escapeHtml(g.team || '-')}</td>
-                  <td class="p-2 border-r border-slate-200 font-bold text-slate-800">${this.escapeHtml(g.lo || '-')}</td>
-                  <td class="p-2 border-r border-slate-200 font-bold text-slate-800">${this.escapeHtml(g.thua || '-')}</td>
-                  <td class="p-2 border-r border-slate-200">${this.fmtNum(g.dienTich)}</td>
-                  <td class="p-2 border-r border-slate-200 text-slate-600">${g.trips}</td>
-                  <td class="p-2 border-r border-slate-200 font-extrabold text-emerald-700">${this.fmtNum(g.sanLuong)}</td>
-                  <td class="p-2 border-r border-slate-200 font-semibold text-sky-700">${this.fmtNum(yld)}</td>
-                  <td class="p-2 text-left ${noteRed ? 'text-red-600 font-semibold' : 'text-slate-900'}">${this.escapeHtml(g.ghiChu || '')}</td>
-                </tr>
-              `;
-            }).join('');
+        sumBody.innerHTML = this.renderLotSummaryRowsHtml(lotGroups);
       }
 
       const sumFoot = container.querySelector('[data-harvest-role="lot-summary-foot"]');
@@ -4193,14 +4313,15 @@
           });
           this.syncToCloud();
           this.refreshAllMounted();
-          // Tự động cuộn xuống đúng dòng mới thêm và đặt con trỏ vào ô Lô
+          // Tự động cuộn tới đúng dòng mới thêm và đặt con trỏ vào ô Lô
           const cid = container.id;
           const freshContainer = cid ? document.getElementById(cid) : container;
           if (freshContainer) {
-            const detailWrap = freshContainer.querySelector('[data-scroll-key="harvest-detail"]');
-            if (detailWrap) detailWrap.scrollTop = detailWrap.scrollHeight;
             const loInput = freshContainer.querySelector(`[data-cassava-idx="${newIdx}"][data-cassava-field="lo"]`);
-            if (loInput) loInput.focus();
+            if (loInput) {
+              loInput.scrollIntoView({ block: 'center', behavior: 'auto' });
+              loInput.focus();
+            }
           }
         });
       }
@@ -4237,9 +4358,9 @@
             el.classList.toggle('text-slate-900', !isRed);
           }
           this.syncToCloud();
-          // Chỉ render lại toàn bộ khi đổi Tên Đội làm dòng bị lọc khỏi đội hiện tại;
-          // mọi thao tác nhập liệu khác cập nhật tại chỗ để không nhảy cuộn và không mất con trỏ!
-          if (field === 'team' && isAdmin && this.filterTeam !== 'ALL' && this.rows[idx].team !== this.filterTeam) {
+          // Khi đổi Tên Đội -> render lại để dòng tự động xếp đúng vị trí theo thứ tự Đội 01 -> Đội 02 -> Đội 03
+          // Mọi thao tác nhập liệu khác cập nhật tại chỗ để không nhảy cuộn và không mất con trỏ!
+          if (field === 'team') {
             this.refreshAllMounted();
           } else {
             this.updateHarvestTripSummaryDOM(container, idx, isAdmin, userTeam);
@@ -5055,6 +5176,7 @@
           let curRow = t1Start + 1;
           let sumQty = 0;
           let sumAmount = 0;
+          const detailSubRows = [];
 
           if (visible.length === 0) {
             ws.mergeCells(curRow, 1, curRow, 12);
@@ -5062,46 +5184,70 @@
             ws.getRow(curRow).height = 20;
             curRow++;
           } else {
-            visible.forEach((r) => {
-              const qty = parseFloat(r.sanLuong) || 0;
-              const price = parseFloat(r.donGia) || 0;
-              const area = r.dienTich !== '' && r.dienTich != null ? (parseFloat(r.dienTich) || '') : '';
-              const amount = qty * price;
-              sumQty += qty;
-              sumAmount += amount;
+            const byTeam1 = new Map();
+            visible.forEach(r => {
+              const k = String(r.team || '').trim() || 'Khác';
+              if (!byTeam1.has(k)) byTeam1.set(k, []);
+              byTeam1.get(k).push(r);
+            });
+            Array.from(byTeam1.keys()).sort((a, b) => this.getTeamRank(a) - this.getTeamRank(b)).forEach(team => {
+              const items = byTeam1.get(team);
+              const tStart = curRow;
+              let tQty = 0, tAmt = 0;
+              items.forEach((r) => {
+                const qty = parseFloat(r.sanLuong) || 0;
+                const price = parseFloat(r.donGia) || 0;
+                const area = r.dienTich !== '' && r.dienTich != null ? (parseFloat(r.dienTich) || '') : '';
+                const amount = qty * price;
+                sumQty += qty; sumAmount += amount;
+                tQty += qty; tAmt += amount;
 
-              setCell(ws, curRow, 1, r.team || '');
-              setCell(ws, curRow, 2, r.lo || '');
-              setCell(ws, curRow, 3, r.thua || '');
-              setCell(ws, curRow, 4, area, { align: 'right', numFmt: '0.##' });
-              setCell(ws, curRow, 5, r.giong || '');
-              setCell(ws, curRow, 6, this.fmtDateVN(r.ngayThuHoach));
-              setCell(ws, curRow, 7, r.xeCho || '');
-              setCell(ws, curRow, 8, qty || '', { align: 'right', numFmt: '#,##0.##', bold: qty > 0 });
-              setCell(ws, curRow, 9, price || '', { align: 'right', numFmt: '#,##0' });
-              setCell(ws, curRow, 10, { formula: `IFERROR(H${curRow}*I${curRow},0)`, result: amount }, {
-                align: 'right', numFmt: '#,##0', bold: true, fill: 'FFF0F9FF'
+                setCell(ws, curRow, 1, r.team || '');
+                setCell(ws, curRow, 2, r.lo || '');
+                setCell(ws, curRow, 3, r.thua || '');
+                setCell(ws, curRow, 4, area, { align: 'right', numFmt: '0.##' });
+                setCell(ws, curRow, 5, r.giong || '');
+                setCell(ws, curRow, 6, this.fmtDateVN(r.ngayThuHoach));
+                setCell(ws, curRow, 7, r.xeCho || '');
+                setCell(ws, curRow, 8, qty || '', { align: 'right', numFmt: '#,##0.##', bold: qty > 0 });
+                setCell(ws, curRow, 9, price || '', { align: 'right', numFmt: '#,##0' });
+                setCell(ws, curRow, 10, { formula: `IFERROR(H${curRow}*I${curRow},0)`, result: amount }, {
+                  align: 'right', numFmt: '#,##0', bold: true, fill: 'FFF0F9FF'
+                });
+                setCell(ws, curRow, 11, r.nhomThuHoach || '');
+                setCell(ws, curRow, 12, r.ghiChu || '', {
+                  align: 'left',
+                  wrap: true,
+                  ...(this.isUnfinishedNote(r.ghiChu) ? { color: 'FFDC2626', bold: true } : {})
+                });
+                ws.getRow(curRow).height = 20;
+                curRow++;
               });
-              setCell(ws, curRow, 11, r.nhomThuHoach || '');
-              setCell(ws, curRow, 12, r.ghiChu || '', {
-                align: 'left',
-                wrap: true,
-                ...(this.isUnfinishedNote(r.ghiChu) ? { color: 'FFDC2626', bold: true } : {})
+              const tEnd = curRow - 1;
+              ws.mergeCells(curRow, 1, curRow, 7);
+              setCell(ws, curRow, 1, `Tổng ${team} (${items.length} chuyến)`, { bold: true, color: 'FFDC2626', fill: 'FFFFF1F2' });
+              setCell(ws, curRow, 8, { formula: `SUM(H${tStart}:H${tEnd})`, result: Math.round(tQty * 100) / 100 }, {
+                bold: true, color: 'FFDC2626', align: 'right', fill: 'FFFFF1F2', numFmt: '#,##0.##'
               });
-              ws.getRow(curRow).height = 20;
+              setCell(ws, curRow, 9, '', { fill: 'FFFFF1F2' });
+              setCell(ws, curRow, 10, { formula: `SUM(J${tStart}:J${tEnd})`, result: Math.round(tAmt) }, {
+                bold: true, color: 'FFDC2626', align: 'right', fill: 'FFFFF1F2', numFmt: '#,##0'
+              });
+              setCell(ws, curRow, 11, '', { fill: 'FFFFF1F2' });
+              setCell(ws, curRow, 12, '', { fill: 'FFFFF1F2' });
+              ws.getRow(curRow).height = 21;
+              detailSubRows.push(curRow);
               curRow++;
             });
           }
 
-          const firstDataRow1 = t1Start + 1;
-          const lastDataRow1 = curRow - 1;
           ws.mergeCells(curRow, 1, curRow, 7);
           setCell(ws, curRow, 1, 'Tổng cộng', { bold: true, fill: 'FFECFDF5' });
-          setCell(ws, curRow, 8, visible.length > 0 ? { formula: `SUM(H${firstDataRow1}:H${lastDataRow1})`, result: Math.round(sumQty * 100) / 100 } : 0, {
+          setCell(ws, curRow, 8, detailSubRows.length > 0 ? { formula: detailSubRows.map(r => `H${r}`).join('+'), result: Math.round(sumQty * 100) / 100 } : 0, {
             bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '#,##0.##'
           });
           setCell(ws, curRow, 9, '', { fill: 'FFECFDF5' });
-          setCell(ws, curRow, 10, visible.length > 0 ? { formula: `SUM(J${firstDataRow1}:J${lastDataRow1})`, result: Math.round(sumAmount) } : 0, {
+          setCell(ws, curRow, 10, detailSubRows.length > 0 ? { formula: detailSubRows.map(r => `J${r}`).join('+'), result: Math.round(sumAmount) } : 0, {
             bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '#,##0'
           });
           setCell(ws, curRow, 11, '', { fill: 'FFECFDF5' });
@@ -5131,6 +5277,7 @@
 
           let gRow = t2Start + 1;
           let sumArea2 = 0, sumTrips2 = 0, sumQty2 = 0;
+          const groupSubRows = [];
 
           if (groups.length === 0) {
             wsGroup.mergeCells(gRow, 1, gRow, 8);
@@ -5138,41 +5285,63 @@
             wsGroup.getRow(gRow).height = 20;
             gRow++;
           } else {
-            groups.forEach((g) => {
-              const areaVal = parseFloat(g.dienTich) || 0;
-              const qtyVal = parseFloat(g.sanLuong) || 0;
-              const tripsVal = parseInt(g.trips, 10) || 0;
-              const yieldVal = areaVal > 0 ? Math.round((qtyVal / areaVal) * 100) / 100 : 0;
-              sumArea2 += areaVal; sumTrips2 += tripsVal; sumQty2 += qtyVal;
+            const byTeam2 = new Map();
+            groups.forEach(g => {
+              const k = String(g.team || '').trim() || 'Khác';
+              if (!byTeam2.has(k)) byTeam2.set(k, []);
+              byTeam2.get(k).push(g);
+            });
+            Array.from(byTeam2.keys()).sort((a, b) => this.getTeamRank(a) - this.getTeamRank(b)).forEach(team => {
+              const items = byTeam2.get(team);
+              const gStart = gRow;
+              let tArea = 0, tTrips = 0, tQty = 0;
+              items.forEach((g) => {
+                const areaVal = parseFloat(g.dienTich) || 0;
+                const qtyVal = parseFloat(g.sanLuong) || 0;
+                const tripsVal = parseInt(g.trips, 10) || 0;
+                const yieldVal = areaVal > 0 ? Math.round((qtyVal / areaVal) * 100) / 100 : 0;
+                sumArea2 += areaVal; sumTrips2 += tripsVal; sumQty2 += qtyVal;
+                tArea += areaVal; tTrips += tripsVal; tQty += qtyVal;
 
-              setCell(wsGroup, gRow, 1, g.team || '');
-              setCell(wsGroup, gRow, 2, g.lo || '');
-              setCell(wsGroup, gRow, 3, g.thua || '');
-              setCell(wsGroup, gRow, 4, areaVal || '', { align: 'right', numFmt: '0.##' });
-              setCell(wsGroup, gRow, 5, tripsVal, { align: 'center', numFmt: '0' });
-              setCell(wsGroup, gRow, 6, Math.round(qtyVal * 100) / 100, { align: 'right', bold: true, numFmt: '#,##0.##' });
-              setCell(wsGroup, gRow, 7, { formula: `IFERROR(F${gRow}/D${gRow},0)`, result: yieldVal }, {
-                align: 'right', bold: true, fill: 'FFF0F9FF', numFmt: '0.##'
+                setCell(wsGroup, gRow, 1, g.team || '');
+                setCell(wsGroup, gRow, 2, g.lo || '');
+                setCell(wsGroup, gRow, 3, g.thua || '');
+                setCell(wsGroup, gRow, 4, areaVal || '', { align: 'right', numFmt: '0.##' });
+                setCell(wsGroup, gRow, 5, tripsVal, { align: 'center', numFmt: '0' });
+                setCell(wsGroup, gRow, 6, Math.round(qtyVal * 100) / 100, { align: 'right', bold: true, numFmt: '#,##0.##' });
+                setCell(wsGroup, gRow, 7, { formula: `IFERROR(F${gRow}/D${gRow},0)`, result: yieldVal }, {
+                  align: 'right', bold: true, fill: 'FFF0F9FF', numFmt: '0.##'
+                });
+                setCell(wsGroup, gRow, 8, g.ghiChu || '', {
+                  align: 'left',
+                  wrap: true,
+                  ...(this.isUnfinishedNote(g.ghiChu) ? { color: 'FFDC2626', bold: true } : {})
+                });
+                wsGroup.getRow(gRow).height = 20;
+                gRow++;
               });
-              setCell(wsGroup, gRow, 8, g.ghiChu || '', {
-                align: 'left',
-                wrap: true,
-                ...(this.isUnfinishedNote(g.ghiChu) ? { color: 'FFDC2626', bold: true } : {})
-              });
-              wsGroup.getRow(gRow).height = 20;
+              const gEnd = gRow - 1;
+              const tYld = tArea > 0 ? Math.round((tQty / tArea) * 100) / 100 : 0;
+              wsGroup.mergeCells(gRow, 1, gRow, 3);
+              setCell(wsGroup, gRow, 1, `Tổng ${team} (${items.length} lô/thửa)`, { bold: true, color: 'FFDC2626', fill: 'FFFFF1F2' });
+              setCell(wsGroup, gRow, 4, { formula: `SUM(D${gStart}:D${gEnd})`, result: Math.round(tArea * 100) / 100 }, { bold: true, color: 'FFDC2626', align: 'right', fill: 'FFFFF1F2', numFmt: '0.##' });
+              setCell(wsGroup, gRow, 5, { formula: `SUM(E${gStart}:E${gEnd})`, result: tTrips }, { bold: true, color: 'FFDC2626', align: 'center', fill: 'FFFFF1F2', numFmt: '0' });
+              setCell(wsGroup, gRow, 6, { formula: `SUM(F${gStart}:F${gEnd})`, result: Math.round(tQty * 100) / 100 }, { bold: true, color: 'FFDC2626', align: 'right', fill: 'FFFFF1F2', numFmt: '#,##0.##' });
+              setCell(wsGroup, gRow, 7, { formula: `IFERROR(F${gRow}/D${gRow},0)`, result: tYld }, { bold: true, color: 'FFDC2626', align: 'right', fill: 'FFFFF1F2', numFmt: '0.##' });
+              setCell(wsGroup, gRow, 8, '', { fill: 'FFFFF1F2' });
+              wsGroup.getRow(gRow).height = 21;
+              groupSubRows.push(gRow);
               gRow++;
             });
           }
 
-          const firstGroupRow = t2Start + 1;
-          const lastGroupRow = gRow - 1;
           const avgYieldTotal = sumArea2 > 0 ? Math.round((sumQty2 / sumArea2) * 100) / 100 : 0;
           wsGroup.mergeCells(gRow, 1, gRow, 3);
           setCell(wsGroup, gRow, 1, 'Tổng cộng', { bold: true, fill: 'FFECFDF5' });
-          setCell(wsGroup, gRow, 4, groups.length > 0 ? { formula: `SUM(D${firstGroupRow}:D${lastGroupRow})`, result: Math.round(sumArea2 * 100) / 100 } : 0, { bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '0.##' });
-          setCell(wsGroup, gRow, 5, groups.length > 0 ? { formula: `SUM(E${firstGroupRow}:E${lastGroupRow})`, result: sumTrips2 } : 0, { bold: true, align: 'center', fill: 'FFECFDF5', numFmt: '0' });
-          setCell(wsGroup, gRow, 6, groups.length > 0 ? { formula: `SUM(F${firstGroupRow}:F${lastGroupRow})`, result: Math.round(sumQty2 * 100) / 100 } : 0, { bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '#,##0.##' });
-          setCell(wsGroup, gRow, 7, groups.length > 0 ? { formula: `IFERROR(F${gRow}/D${gRow},0)`, result: avgYieldTotal } : 0, { bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '0.##' });
+          setCell(wsGroup, gRow, 4, groupSubRows.length > 0 ? { formula: groupSubRows.map(r => `D${r}`).join('+'), result: Math.round(sumArea2 * 100) / 100 } : 0, { bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '0.##' });
+          setCell(wsGroup, gRow, 5, groupSubRows.length > 0 ? { formula: groupSubRows.map(r => `E${r}`).join('+'), result: sumTrips2 } : 0, { bold: true, align: 'center', fill: 'FFECFDF5', numFmt: '0' });
+          setCell(wsGroup, gRow, 6, groupSubRows.length > 0 ? { formula: groupSubRows.map(r => `F${r}`).join('+'), result: Math.round(sumQty2 * 100) / 100 } : 0, { bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '#,##0.##' });
+          setCell(wsGroup, gRow, 7, groupSubRows.length > 0 ? { formula: `IFERROR(F${gRow}/D${gRow},0)`, result: avgYieldTotal } : 0, { bold: true, align: 'right', fill: 'FFECFDF5', numFmt: '0.##' });
           setCell(wsGroup, gRow, 8, '', { fill: 'FFECFDF5' });
           wsGroup.getRow(gRow).height = 21;
           applyTableBorders(wsGroup, t2Start, gRow, 1, 8);
@@ -5217,21 +5386,45 @@
             </tr>
           </thead>
           <tbody>
-            ${lotGroups.map(g => {
-              const yld = g.dienTich > 0 ? (g.sanLuong / g.dienTich) : 0;
-              return `
-                <tr style="text-align:center;">
-                  <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(g.team || '')}</td>
-                  <td style="border:1px solid #000; padding:4px; font-weight:bold;">${this.escapeHtml(g.lo || '-')}</td>
-                  <td style="border:1px solid #000; padding:4px; font-weight:bold;">${this.escapeHtml(g.thua || '-')}</td>
-                  <td style="border:1px solid #000; padding:4px;">${this.fmtNum(g.dienTich)}</td>
-                  <td style="border:1px solid #000; padding:4px;">${g.trips}</td>
-                  <td style="border:1px solid #000; padding:4px; font-weight:bold;">${this.fmtNum(g.sanLuong)}</td>
-                  <td style="border:1px solid #000; padding:4px;">${this.fmtNum(yld)}</td>
-                  <td style="border:1px solid #000; padding:4px; text-align:left;${this.isUnfinishedNote(g.ghiChu) ? ' color:#dc2626; font-weight:bold;' : ''}">${this.escapeHtml(g.ghiChu || '')}</td>
-                </tr>
-              `;
-            }).join('')}
+            ${(() => {
+              const byTeam = new Map();
+              lotGroups.forEach(g => {
+                const k = String(g.team || '').trim() || 'Khác';
+                if (!byTeam.has(k)) byTeam.set(k, []);
+                byTeam.get(k).push(g);
+              });
+              return Array.from(byTeam.keys()).sort((a, b) => this.getTeamRank(a) - this.getTeamRank(b)).map(team => {
+                const items = byTeam.get(team);
+                let tArea = 0, tTrips = 0, tQty = 0;
+                const rowsStr = items.map(g => {
+                  const yld = g.dienTich > 0 ? (g.sanLuong / g.dienTich) : 0;
+                  tArea += g.dienTich || 0; tTrips += g.trips || 0; tQty += g.sanLuong || 0;
+                  return `
+                    <tr style="text-align:center;">
+                      <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(g.team || '')}</td>
+                      <td style="border:1px solid #000; padding:4px; font-weight:bold;">${this.escapeHtml(g.lo || '-')}</td>
+                      <td style="border:1px solid #000; padding:4px; font-weight:bold;">${this.escapeHtml(g.thua || '-')}</td>
+                      <td style="border:1px solid #000; padding:4px;">${this.fmtNum(g.dienTich)}</td>
+                      <td style="border:1px solid #000; padding:4px;">${g.trips}</td>
+                      <td style="border:1px solid #000; padding:4px; font-weight:bold;">${this.fmtNum(g.sanLuong)}</td>
+                      <td style="border:1px solid #000; padding:4px;">${this.fmtNum(yld)}</td>
+                      <td style="border:1px solid #000; padding:4px; text-align:left;${this.isUnfinishedNote(g.ghiChu) ? ' color:#dc2626; font-weight:bold;' : ''}">${this.escapeHtml(g.ghiChu || '')}</td>
+                    </tr>
+                  `;
+                }).join('');
+                const tYld = tArea > 0 ? (tQty / tArea) : 0;
+                return rowsStr + `
+                  <tr style="background:#fff1f2; text-align:center; font-weight:bold; color:#dc2626;">
+                    <td colspan="3" style="border:1px solid #000; padding:4px;">Tổng ${this.escapeHtml(team)} (${items.length} lô/thửa)</td>
+                    <td style="border:1px solid #000; padding:4px;">${this.fmtNum(tArea)}</td>
+                    <td style="border:1px solid #000; padding:4px;">${tTrips}</td>
+                    <td style="border:1px solid #000; padding:4px;">${this.fmtNum(tQty)}</td>
+                    <td style="border:1px solid #000; padding:4px;">${this.fmtNum(tYld)}</td>
+                    <td style="border:1px solid #000; padding:4px;"></td>
+                  </tr>
+                `;
+              }).join('');
+            })()}
           </tbody>
           <tfoot>
             <tr style="background:#ffff00; text-align:center; font-weight:bold; color:#dc2626;">
@@ -5266,25 +5459,48 @@
             </tr>
           </thead>
           <tbody>
-            ${visible.map(r => {
-              const amount = this.calcAmount(r.sanLuong, r.donGia);
-              return `
-                <tr style="text-align:center;">
-                  <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(r.team || '')}</td>
-                  <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(r.lo || '')}</td>
-                  <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(r.thua || '')}</td>
-                  <td style="border:1px solid #000; padding:4px;">${this.fmtNum(r.dienTich)}</td>
-                  <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(r.giong || '')}</td>
-                  <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(this.fmtDateVN(r.ngayThuHoach))}</td>
-                  <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(r.xeCho || '')}</td>
-                  <td style="border:1px solid #000; padding:4px;">${this.fmtNum(r.sanLuong)}</td>
-                  <td style="border:1px solid #000; padding:4px;">${this.fmtInt(r.donGia)}</td>
-                  <td style="border:1px solid #000; padding:4px;">${this.fmtInt(amount)}</td>
-                  <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(r.nhomThuHoach || '')}</td>
-                  <td style="border:1px solid #000; padding:4px; text-align:left;${this.isUnfinishedNote(r.ghiChu) ? ' color:#dc2626; font-weight:bold;' : ''}">${this.escapeHtml(r.ghiChu || '')}</td>
-                </tr>
-              `;
-            }).join('')}
+            ${(() => {
+              const byTeam = new Map();
+              visible.forEach(r => {
+                const k = String(r.team || '').trim() || 'Khác';
+                if (!byTeam.has(k)) byTeam.set(k, []);
+                byTeam.get(k).push(r);
+              });
+              return Array.from(byTeam.keys()).sort((a, b) => this.getTeamRank(a) - this.getTeamRank(b)).map(team => {
+                const items = byTeam.get(team);
+                let tQty = 0, tAmt = 0;
+                const rowsStr = items.map(r => {
+                  const amount = this.calcAmount(r.sanLuong, r.donGia);
+                  tQty += parseFloat(r.sanLuong) || 0; tAmt += amount;
+                  return `
+                    <tr style="text-align:center;">
+                      <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(r.team || '')}</td>
+                      <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(r.lo || '')}</td>
+                      <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(r.thua || '')}</td>
+                      <td style="border:1px solid #000; padding:4px;">${this.fmtNum(r.dienTich)}</td>
+                      <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(r.giong || '')}</td>
+                      <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(this.fmtDateVN(r.ngayThuHoach))}</td>
+                      <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(r.xeCho || '')}</td>
+                      <td style="border:1px solid #000; padding:4px;">${this.fmtNum(r.sanLuong)}</td>
+                      <td style="border:1px solid #000; padding:4px;">${this.fmtInt(r.donGia)}</td>
+                      <td style="border:1px solid #000; padding:4px;">${this.fmtInt(amount)}</td>
+                      <td style="border:1px solid #000; padding:4px;">${this.escapeHtml(r.nhomThuHoach || '')}</td>
+                      <td style="border:1px solid #000; padding:4px; text-align:left;${this.isUnfinishedNote(r.ghiChu) ? ' color:#dc2626; font-weight:bold;' : ''}">${this.escapeHtml(r.ghiChu || '')}</td>
+                    </tr>
+                  `;
+                }).join('');
+                return rowsStr + `
+                  <tr style="background:#fff1f2; text-align:center; font-weight:bold; color:#dc2626;">
+                    <td colspan="7" style="border:1px solid #000; padding:4px;">Tổng ${this.escapeHtml(team)} (${items.length} chuyến)</td>
+                    <td style="border:1px solid #000; padding:4px;">${this.fmtNum(tQty)}</td>
+                    <td style="border:1px solid #000; padding:4px;"></td>
+                    <td style="border:1px solid #000; padding:4px;">${this.fmtInt(tAmt)}</td>
+                    <td style="border:1px solid #000; padding:4px;"></td>
+                    <td style="border:1px solid #000; padding:4px;"></td>
+                  </tr>
+                `;
+              }).join('');
+            })()}
           </tbody>
           <tfoot>
             <tr style="background:#ffff00; text-align:center; font-weight:bold; color:#dc2626;">
