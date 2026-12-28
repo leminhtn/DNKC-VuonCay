@@ -2385,7 +2385,7 @@
             <div class="bg-emerald-900 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2">
               <div class="font-bold text-xs uppercase flex items-center gap-2">
                 <i class="fa-solid fa-layer-group text-emerald-300"></i>
-                <span>Tổng Sản Lượng Theo Lô + Thửa + Diện Tích</span>
+                <span>Tổng Sản Lượng Theo Thửa</span>
               </div>
               <span data-harvest-role="lot-summary-count" class="text-[11px] text-emerald-200">${lotGroups.length} lô/thửa</span>
             </div>
@@ -5266,7 +5266,7 @@
           wsGroup.mergeCells(2, 5, 2, 8);
           setCell(wsGroup, 2, 5, 'Dân Tộc - Tôn Giáo - Quốc Vương', { align: 'center' });
           wsGroup.mergeCells(4, 1, 4, 8);
-          setCell(wsGroup, 4, 1, 'TỔNG SẢN LƯỢNG THEO LÔ + THỬA + DIỆN TÍCH', { bold: true, size: 14, align: 'center' });
+          setCell(wsGroup, 4, 1, 'TỔNG SẢN LƯỢNG THEO THỬA', { bold: true, size: 14, align: 'center' });
           wsGroup.getRow(4).height = 24;
 
           const t2Start = 6;
@@ -5371,7 +5371,7 @@
       const totalGroupArea = lotGroups.reduce((s, g) => s + (g.dienTich || 0), 0);
 
       const summaryTableHtml = `
-        <div style="font-size:13px; font-weight:bold; margin:8px 0 6px 0; text-transform:uppercase;">TỔNG SẢN LƯỢNG THEO LÔ + THỬA + DIỆN TÍCH</div>
+        <div style="font-size:13px; font-weight:bold; margin:8px 0 6px 0; text-transform:uppercase;">TỔNG SẢN LƯỢNG THEO THỬA</div>
         <table style="width:100%; border-collapse:collapse; border:1.5px solid #000; font-size:12px; margin-bottom:14px;">
           <thead>
             <tr style="background:#d1fae5; color:#000; font-weight:bold; text-align:center;">
